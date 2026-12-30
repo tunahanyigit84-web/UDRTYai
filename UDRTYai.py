@@ -898,6 +898,13 @@ def ekran_denetimi(d, hedefler):
         raise ValueError("Chromium önizlemesi tamamlanamadı") from hata
 
 
+def _gorunur_rapor(rapor):
+    """Kod örnekleri ve yorumlar atıf veya teslim kanıtı sayılmaz."""
+    # Tek geçiş gerekir: yorumdaki ``` veya koddaki <!-- sonraki görünür metni silmemeli.
+    return re.sub(r"(?ms)^ {0,3}(```+|~~~+)[^\n]*\n.*?(?:^ {0,3}\1[ \t]*$|\Z)"
+                  r"|<!--.*?(?:-->|\Z)|`[^`\n]*`", "", rapor)
+
+
 def proje_kontrol(d, p, rapor, onizleme=False):
     gerekli = proje_plani(p)
     kontroller = p.get("kontroller")
@@ -910,9 +917,7 @@ def proje_kontrol(d, p, rapor, onizleme=False):
     hedefler = {}
     basliklar = {}
     denetim = dict(html=0, ham_veri=0)
-    # Kod örnekleri ve yorumlar teslim kanıtı sayılmaz.
-    rapor = re.sub(r"(?ms)^ {0,3}(```+|~~~+)[^\n]*\n.*?(?:^ {0,3}\1[ \t]*$|\Z)", "", rapor)
-    rapor = re.sub(r"(?s)<!--.*?(?:-->|\Z)|`[^`\n]*`", "", rapor)
+    rapor = _gorunur_rapor(rapor)
     for tur in MEDYA:
         dosyalar = p["medya"][tur].get("dosyalar")
         require(isinstance(dosyalar, list) and bool(dosyalar) == (tur in gerekli),
@@ -1062,6 +1067,7 @@ def finish(d, session=None, onizleme=False):
     audit = data["denetim"]
     require(set(audit) == set(CHECKS) and all(map(filled, audit.values())), "Denetim eksik")
     claims = {}
+    gorunur = _gorunur_rapor(report)
     for row in data["kanit"]:
         require(all(filled(row.get(k)) for k in FIELDS), "Kanıt alanı eksik")
         key, url = row["id"], row["url"]
@@ -1075,9 +1081,9 @@ def finish(d, session=None, onizleme=False):
         if initial.get("ikinci_okuma_gerekli"):
             check_reading(row)
         require(any(f"[{key}]" in para and (f"]({url})" in para or f"<{url}>" in para
-                    or url in para.split()) for para in re.split(r"\n[ \t]*\n", report)),
+                    or url in para.split()) for para in re.split(r"\n[ \t]*\n", gorunur)),
                 f"{key} ve bağlantısı aynı paragrafta olmalı")
-    require(claims and set(claims) == set(re.findall(r"\[(K\d+)\]", report)), "Kanıt eşleşmedi")
+    require(claims and set(claims) == set(re.findall(r"\[(K\d+)\]", gorunur)), "Kanıt eşleşmedi")
     result = dict(tur=kind, kusur=[k for k in CHECKS if audit[k].strip() != "OK"], araclar=summary)
     if "adaylar" in initial:
         selection = candidates(kind, read(d / "araclar.json"), initial["adaylar"]["alanlar"])

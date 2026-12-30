@@ -62,6 +62,18 @@ class Flow(unittest.TestCase):
             self.row[k] = old
         self.assertEqual(udr.plan("bilim")["ornek"], 0)
 
+    def test_hidden_citation(self):
+        cite = "[K1] https://example.org"
+        report = self.d / "rapor.md"
+        for hidden in (f"<!-- {cite} -->", f"<!--\n\n{cite}", f"```\n{cite}\n```", f"~~~md\n{cite}\n~~~",
+                       f"`{cite}`", f"[K1]\n<!-- https://example.org -->"):
+            with self.subTest(hidden), self.assertRaises(ValueError):
+                report.write_text(hidden)
+                self.close()
+        # Gizli örnekler görünür atıfı bozmaz.
+        report.write_text(f"<!--\n```\n[K8]\n-->\n{cite}\n\n```\n<!--\n[K9]\n```\n\n`<!--` {cite}")
+        self.close()
+
     def test_decay(self):
         self.close()
         for _ in range(10):
