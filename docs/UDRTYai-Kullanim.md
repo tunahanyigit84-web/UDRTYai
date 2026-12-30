@@ -1,0 +1,107 @@
+# UDRTYai ile araştırma kaydı
+
+En kolay kullanım Claude becerisidir. Bu sayfa ayrıca kayıt tutmak ve denetlemek isteyenler içindir. Python programının yaptığı işlemler yereldir. İnternetten kaynakları sen veya yetkili asistan toplarsınız. Python kodu kendi başına model çağırmaz, hesap açmaz ve MCP kurmaz.
+
+## İlk deneme
+
+Depo kökünde çalıştır.
+
+```sh
+python3 -B UDRTYai.py plan genel
+python3 -B UDRTYai.py start genel
+```
+
+İlk komut tamamlanmış yerel kayıtları inceler. İkincisi `runs/` altında yeni çalışma başlatır ve dizin yolunu yazdırır. Araştırma türleri `genel`, `bilim`, `teknoloji` ve `fiyat`. Tüm seçenekler için `python3 -B UDRTYai.py start --help` kullan.
+
+- `plan.json` öncelik ve adayları gösterir.
+- `veri.json` içinde `soru`, `ders`, `kanit` ve beş denetim alanını doldur. Kusur görülmeyen denetimlere `OK` yaz. Birden çok kaynak aynı iddiayı sınadığında ayrı satırlarda aynı kimlik ve metni koru.
+- `rapor.md` içinde her kritik iddia için kimliği ve aynı paragrafta gerçek bağlantıyı kullan. Biçim örneği `[K1] İddia. [Kaynak](https://example.org)`. Örnek adresi gerçek kanıt sayma.
+- `araclar.json` kayıtlı araç adlarını ve kullanımlarını içerir. Yalnızca gerçek eylemleri kaydet. Oturum listesini alamıyorsan kısıtı belirt.
+
+### Programla başlangıç ve teslim kontrolü
+
+Yeni komut satırı çalışmalarında `start` ile `veri.json` içinde `proje` açılır. `inceleme` altındaki 12 alanı gerçek bulgularla doldur. `medya.gorsel` ve `medya.grafik` için ayrı ayrı `gerekli` değeri ve `neden` yaz. Başlamadan `python3 -B UDRTYai.py hazirlik CALISMA_DIZINI --oturum OTURUM_DOSYASI` çalıştır. Oturum dosyası kullanılmadıysa bu seçeneği çıkar. Bulgular değişirse planı güncelle.
+
+Her gereksinim için `kontroller` listesine `gereksinim`, `tamam` ve somut `kanit` koy. Her gerekli medya için `dosyalar` içine örneğin `{"dosya":"medya/akis.svg","kaynak":"Onaylı süreç kaydı","konum":"Bölüm 2","kontrol":"Önizlemede tüm adımlar okunuyor"}` yaz. Rapora `![Başvuru süreci](medya/akis.svg)` biçiminde ekle. Dosya adı sade ve göreli olsun. Asıl teslim bir site, sunum veya video ise son hâlini aç, güvenli bir yerel önizleme kullan ve gerçek konumu yaz. Özel verileri ekran görüntüsüne alma. Gerekmeyen türün dosya listesi boş kalır.
+
+Statik HTML teslimlerinde her medya kaydına `"cikti":"ozet.html"` ekle. İlgili sayfadaki göreli `img src` yolunu kullan. Rapor bağlantısı tek başına HTML yerleşimini kanıtlamaz. Basit, tek serili SVG grafiklerinde `"ham_veri":"adet.json"` ekle. Kaynağı doğrulanmış veriden ayrı üret, grafik etiketlerinden geri türetme. Örneğin `{"Ocak":12,"Şubat":18}` için SVG’de her kategori ayrı bir `text` öğesinde `Ocak: 12` ve `Şubat: 18` olarak yer alsın. Her etiket tekil, her değer sayısal olmalı. Birim ve dönemi de ayrıca doğrula.
+
+`finish` SVG’nin XML yapısını, bildirilen HTML’deki görsel yolunu ve belirtilen JSON’daki değerlerle SVG metinlerini sınar. `sonuc.json` içindeki `proje.medya_denetimi` alanında `html` ile `ham_veri` denetimlerinin sayısı bulunur. Sıfır, o denetimin yapılmadığını gösterir. Eski kayıtlarda bu iki giriş alanı aranmaz. Diğer biçimlerde, dinamik sayfalarda ve farklı grafik türlerinde gerçek çıktıyı açarak elle denetle ve konumuyla birlikte kaydet. Tüm teslimlerde CSS görünürlüğünü, kırpılmayı, çubuk oranlarını ve eksen ölçeğini son önizlemede kontrol et. Doğrulanamayan maddeleri açık bırak.
+
+Statik HTML çıktısı bildirildiğinde önceden kurulu, güvenilir Python Playwright ve Chromium varsa kapanış komutuna `--onizleme` ekle. Örneğin `python3 -B UDRTYai.py finish DIZIN --onizleme` çalıştır. Oturum dosyası kullanılıyorsa `--oturum SON_DOSYA` seçeneğini de koru. Tarayıcı kaynakları yerel kopyadan okur, sayfanın betiklerini çalıştırmaz. Yerel CSS kullan. Her bildirilen görsel için 390 ve 1280 piksel genişlikte en az bir tam görünen örnek aranır. Gizlenen, kırpılan ya da yüklenemeyen öğede kapanış durur. Başarılı ölçümler `sonuc.json` içindeki `proje.ekran` alanında listelenir.
+
+Başlık görselin üstünde ayrı bir şeritteyse ve yüksekliği biliniyorsa HTML medya kaydına örneğin `"baslik_yuzdesi":20` ekle. 1 ile 99 arasında tam sayı ve `--onizleme` gerekir. Bu seçenek, iki filtreyi tam kare yerine üstteki belirtilen yüzdeye uygular. İki genişlikte de en az bir örnekte bu alanın ekrana katkısı olmalı. Şerit tümüyle örtülürse veya saydamsa `baslik_ortulu` uyarısı verir. Başlığın yanında simge varsa aynı kayda isteğe bağlı `"baslik_araligi":[20,80]` ekleyebilirsin. Bu örnekte denetim soldan %20 ile %80 arasını kapsar. Sınırlar 0 ile 100 arasında artan iki tam sayı olmalı. Yükseklik olmadan aralık kullanılamaz. Aralık verilmezse şeridin tamamı ölçülür. Seçilen alan içindeki başka bir çizim sonucu etkileyebilir. Metni ve okunabilirliği ayrıca gözle denetle.
+
+İki satırlı başlık için örneğin `"baslik_yuzdesi": 40, "baslik_ayrimi": 20` kullan. İki değer de görselin toplam yüksekliğine göredir. Ayrım, sıfırdan büyük ve başlık yüzdesinden küçük bir tam sayı olmalı. Önizleme aynı görselin her iki satırında da piksel katkısı arar. Okunabilirliği ve aynı satırdaki simgeleri ayrıca gözle kontrol et.
+
+Düz `finish` yapısal denetim yapar. Tarayıcı kullanılamıyorsa iki genişliği elle incele ve sınırı bildir. Doğrulanamayan teslimi açık bırak. Önizleme, aynı görsel alanını geçici siyah ve beyaz filtrelerle karşılaştırır. İki kare aynıysa görselin ekrana katkısı doğrulanamaz. Aynı dosyanın başka bir görünür örneği de yoksa `ortulu` uyarısı kapanışı durdurur. Tamamen saydam görsel de bu uyarıyı verebilir. Kısmi örtülme, hareket, filtrelerin katman sırasına etkisi, karmaşık maskeler ve grafik oranları için elle kontrol gerekir. Son görünümü ayrıca incele.
+
+`finish` eksik inceleme, açık kabul maddesi, eksik dosya, yanlış dosya imzası veya raporda eksik görsel bağlantısı varsa kapanışı durdurur. Dosya ve kayıt denetimi, görselin gerçek çıktıda yer aldığını, kalitesini veya anlatımın doğruluğunu tek başına garanti etmez. Son hâli ayrıca incele. Önceki çalışmaların biçimi korunur. Python yoksa aynı adımları elle uygula.
+
+Kapanışta `DIZIN` yerine programın verdiği çalışma yolunu kullan.
+
+```sh
+python3 -B UDRTYai.py dokum DIZIN
+python3 -B UDRTYai.py finish DIZIN
+```
+
+Başarılı kapanışta `sonuc.json` oluşur. Kapanan kayıtların üzerine yazılmaz. Ham raporlar `runs/` altındadır. Bu dizin Git takibinin dışında tutulur.
+
+## Kapsam ve ikinci okuma
+
+Yetkili bir araç kataloğu varsa aşağıdaki biçimlerde güncel verilerle iki JSON dosyası hazırla. Örnekler yalnızca biçimi gösterir. Gerçek tarama zamanını ve durumunu kullan.
+
+`oturum.json`
+
+```json
+{
+  "zaman":"2026-01-01T10:00:00Z",
+  "tarama":[
+    {"tur":"mcp","kaynak":"oturum","adlar":["ornek_arac"],"durum":"tam"},
+    {"tur":"skill","kaynak":"oturum","adlar":[],"durum":"erisilemedi"}
+  ],
+  "kullanim":[]
+}
+```
+
+`secim.json`
+
+```json
+{"mcp":["ornek_arac"],"skill":[]}
+```
+
+```sh
+python3 -B UDRTYai.py start genel --derin --oturum oturum.json --kapsam secim.json
+python3 -B UDRTYai.py finish DIZIN --oturum son.json
+```
+
+`son.json` ilk zaman ve tarama listelerini korur. Gerçekleşen işlemleri `kullanim` listesine ekle. Örnek biçim `{"tur":"mcp","ad":"ornek_arac","asama":"kaynak","durum":"kullanildi"}`. Denemeler ve hatalar başarılı sayılmaz. Kullanılamayan seçili araçları `engeller` listesinde gerekçelendir. Kapsam dışı hassas bilgi veya anahtar kaydetme.
+
+Derin araştırmada her kanıtta kaynağın somut bulgusunu `dayanak` alanına yaz. `ikinci_okuma` ve `yon` alanları aşağıdaki gibi eşleşmelidir.
+
+| İkinci okuma | Yön | Karar |
+|---|---|---|
+| tam | destek | Yalnız kanıtın kapsadığı ifadeyi koru |
+| kismi | belirsiz | İddiayı böl ve yeniden incele |
+| karsi | karsi | Karşı kanıtı göster |
+| belirsiz | belirsiz | Eksik bilgiyi belirt |
+
+**Yüzde, tarih, olumsuzluk ve birim kontrolü**
+
+İkinci okumada önce özgün bölümü incele. Mümkünse ilk karar ve gerekçe görünmeden tarih, koşul ve ölçüyü ayrı çıkar. Sonra iddiayla karşılaştır. Örneğin 2000 g ile 2 kg eşdeğerdir. Aynı sınırı 2 g diye yazmak sonucu değiştirir. Fark varsa kaynağı yeniden aç, iddiayı düzelt veya karşı kanıtı kaydet.
+
+`--derin` ile `tam` işaretlenen kanıtlarda Python, aynı cümle kalıbındaki tek tarih, kütle veya uzunluk ölçüsü ve bazı “değil” ifadeleri farklıysa kapanışı durdurur. Türkçe ay adlarını, gün.ay.yıl ve yıl-ay-gün biçimlerini, virgüllü ondalık ölçüleri, mg/g/kg ve mm/cm/m/km dönüşümlerini tanır. Açılış, kapanış, başlangıç ve bitiş için tanınan kalıplarda olay tarihiyle duyuru tarihini ayrı değerlendirir. Birden fazla olay veya belirsiz anlatım gözden kaçabilir. Uyarı çıkmasa da kaynağı kontrol et.
+
+Aynı kalıpta tek bir açık yüzde varsa `--derin`, “Pay %2” iddiasına “Pay yüzde 20” bulgusuyla tam destek verilmesini durdurur. %2,5 ve 2.5% eşdeğerdir. Birden çok oranı, yüzde puan farklarını ve ayırıcıdan sonra üç basamak bulunan belirsiz sayıları elle incele. Payda, dönem ve kapsamı her zaman kaynaktan doğrula.
+
+## Araçları karşılaştırma
+
+`python3 -B UDRTYai.py pilot deneme.json --oturum oturum.json` komutu aynı görevde önceden toplanan sonuçları karşılaştırır. Araçları veya izinleri kendisi sınamaz.
+
+```json
+[
+  {"tur":"mcp","ad":"ornek_arac","izinli":true,"guvenli":true,"ornekler":{"T1":"dogru","T2":"eksik"}}
+]
+```
+
+Her ad oturumda yer almalı. Aynı görevdeki araçlar için aynı örnek kimliklerini kullan. Sonuçlar `dogru`, `eksik`, `yanlis` veya `hata` olabilir. Kritik yanlışı bulunan araç önerilmez. Tek aday bir üstünlük ölçümü sağlamaz.

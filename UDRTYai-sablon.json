@@ -1,0 +1,69 @@
+{
+  "plan": {
+    "tur": "genel",
+    "ornek": 0,
+    "sayilar": {
+      "atif": 0,
+      "koken": 0,
+      "itiraz": 0,
+      "zaman": 0,
+      "hesap": 0
+    },
+    "oncelik": [],
+    "kontroller": {
+      "atif": "Her kritik iddiayı özgün bölümle eşleştir.",
+      "koken": "Ortak veriye dayanan yayınları tek köken say.",
+      "itiraz": "Ters yönde arama yap ve en güçlü itirazı sına.",
+      "zaman": "Sürümü, veri dönemini ve güncelliği denetle.",
+      "hesap": "Payda, birim, fark yönü ve hesapları tekrar kontrol et."
+    }
+  },
+  "veri": {
+    "soru": "",
+    "kanit": [
+      {
+        "id": "",
+        "iddia": "",
+        "url": "",
+        "kurum": "",
+        "bolum": "",
+        "yayin": "",
+        "guncelleme": "",
+        "donem": "",
+        "erisim_tarihi": "",
+        "erisim": "",
+        "koken": "",
+        "yon": "",
+        "gerekce": ""
+      }
+    ],
+    "denetim": {
+      "atif": "",
+      "koken": "",
+      "itiraz": "",
+      "zaman": "",
+      "hesap": ""
+    },
+    "ders": ""
+  },
+  "araclar": {
+    "surum": 1,
+    "calisma": "",
+    "zaman": "",
+    "tarama": [
+      {
+        "tur": "mcp",
+        "kaynak": "oturum",
+        "durum": "erisilemedi",
+        "adlar": []
+      },
+      {
+        "tur": "skill",
+        "kaynak": "oturum",
+        "durum": "erisilemedi",
+        "adlar": []
+      }
+    ],
+    "kullanim": []
+  }
+}
