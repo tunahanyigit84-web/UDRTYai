@@ -74,6 +74,25 @@ class Flow(unittest.TestCase):
         report.write_text(f"<!--\n```\n[K8]\n-->\n{cite}\n\n```\n<!--\n[K9]\n```\n\n`<!--` {cite}")
         self.close()
 
+    def test_visible_citation_forms(self):
+        url = "https://example.org"
+        report = self.d / "rapor.md"
+        bodies = (f"[K1] {url}.", f"[K1] ({url}),", f"[K1] (Kaynak: {url})", f'[K1] [Ad]({url} "Başlık")',
+                  f"[K1] [Ad][1]\n\n## Kaynaklar\n[0]: https://example.com\n[1]: <{url}> 'Başlık'",
+                  f"[K1] İddia\n\n[K1]: {url}", f"[K1] İddia\n[K1]: {url}",
+                  f"```\nx\n````\n[K1] {url}", f"```x```\n[K1] {url}", f"~~~ a`b\nx\n~~~~\n[K1] {url}")
+        for body in bodies:
+            with self.subTest(body):
+                report.write_text(body, encoding="utf-8")
+                self.close()
+                (self.d / "sonuc.json").unlink()
+        for body in (f"[K1] {url}/baska", f"[K1] {url}.tr", f"[K1] [Ad]({url}/x)", f"Metin\n\n[K1]: {url}",
+                     f"[K1] [Ad][2]\n\n[1]: {url}", f"[K1] İddia\n\n[1]: {url}",
+                     f"```[K1] {url}```", f"``[K1] {url}``", f"````\n```\n[K1] {url}\n````"):
+            with self.subTest(body), self.assertRaises(ValueError):
+                report.write_text(body, encoding="utf-8")
+                self.close()
+
     def test_decay(self):
         self.close()
         for _ in range(10):

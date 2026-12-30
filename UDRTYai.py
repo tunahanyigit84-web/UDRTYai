@@ -901,8 +901,36 @@ def ekran_denetimi(d, hedefler):
 def _gorunur_rapor(rapor):
     """Kod örnekleri ve yorumlar atıf veya teslim kanıtı sayılmaz."""
     # Tek geçiş gerekir: yorumdaki ``` veya koddaki <!-- sonraki görünür metni silmemeli.
-    return re.sub(r"(?ms)^ {0,3}(```+|~~~+)[^\n]*\n.*?(?:^ {0,3}\1[ \t]*$|\Z)"
-                  r"|<!--.*?(?:-->|\Z)|`[^`\n]*`", "", rapor)
+    # Kapanış çiti açılıştan uzun olabilir. Backtick çitinin açılış satırında başka backtick olamaz.
+    return re.sub(r"(?ms)^ {0,3}(?:(```+)[^`\n]*|(~~~+)[^\n]*)\n.*?(?:^ {0,3}(?:\1`*|\2~*)[ \t]*$|\Z)"
+                  r"|<!--.*?(?:-->|\Z)|(?<!`)(`+)(?!`)[^\n]*?(?<!`)\3(?!`)", "", rapor)
+
+
+_BAGLANTI_TANIMI = re.compile(
+    r"\A((?: {0,3}#[^\n]*\n)?) {0,3}\[([^\[\]\n]+)\]:[ \t]*<?([^\s<>]+)>?"
+    r"(?:[ \t]+(?:\"[^\"\n]*\"|'[^'\n]*'|\([^()\n]*\)))?[ \t]*(?:\n|\Z)")
+
+
+def _atif_paragraflari(rapor):
+    """Görünür paragrafları, referans bağlantıları açılmış ve görünmeyen tanımları atılmış olarak ver."""
+    adresler, paragraflar = {}, []
+    for para in re.split(r"\n[ \t]*\n", _gorunur_rapor(rapor)):
+        para = para.lstrip("\n")
+        while m := _BAGLANTI_TANIMI.match(para):
+            adresler.setdefault(m[2].casefold(), m[3])
+            para = m[1] + para[m.end():]
+        paragraflar.append(para)
+
+    def ac(m):
+        url = adresler.get((m[2] or m[1]).casefold())
+        return f"[{m[1]}]({url})" if url else m[0]
+    return [re.sub(r"\[([^\[\]\n]+)\](?:\[([^\[\]\n]*)\])?(?![\[(:])", ac, p) for p in paragraflar]
+
+
+def _atif_var(para, url):
+    u = re.escape(url)
+    return re.search(rf"\]\([ \t]*<?{u}>?(?:[ \t]+(?:\"[^\"\n]*\"|'[^'\n]*'))?[ \t]*\)|<{u}>"
+                     rf"|(?<!\S)\(?{u}(?=[.,;:!?)]*(?:\s|\Z))", para)
 
 
 def proje_kontrol(d, p, rapor, onizleme=False):
@@ -1067,7 +1095,7 @@ def finish(d, session=None, onizleme=False):
     audit = data["denetim"]
     require(set(audit) == set(CHECKS) and all(map(filled, audit.values())), "Denetim eksik")
     claims = {}
-    gorunur = _gorunur_rapor(report)
+    paragraflar = _atif_paragraflari(report)
     for row in data["kanit"]:
         require(all(filled(row.get(k)) for k in FIELDS), "Kanıt alanı eksik")
         key, url = row["id"], row["url"]
@@ -1080,10 +1108,9 @@ def finish(d, session=None, onizleme=False):
         require(row["yon"] in ("destek", "karsi", "belirsiz"), "Yön hatalı")
         if initial.get("ikinci_okuma_gerekli"):
             check_reading(row)
-        require(any(f"[{key}]" in para and (f"]({url})" in para or f"<{url}>" in para
-                    or url in para.split()) for para in re.split(r"\n[ \t]*\n", gorunur)),
+        require(any(f"[{key}]" in para and _atif_var(para, url) for para in paragraflar),
                 f"{key} ve bağlantısı aynı paragrafta olmalı")
-    require(claims and set(claims) == set(re.findall(r"\[(K\d+)\]", gorunur)), "Kanıt eşleşmedi")
+    require(claims and set(claims) == set(re.findall(r"\[(K\d+)\]", "\n\n".join(paragraflar))), "Kanıt eşleşmedi")
     result = dict(tur=kind, kusur=[k for k in CHECKS if audit[k].strip() != "OK"], araclar=summary)
     if "adaylar" in initial:
         selection = candidates(kind, read(d / "araclar.json"), initial["adaylar"]["alanlar"])
