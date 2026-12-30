@@ -15,7 +15,7 @@ python3 -B UDRTYai.py start genel
 
 - `plan.json` öncelik ve adayları gösterir.
 - `veri.json` içinde `soru`, `ders`, `kanit` ve beş denetim alanını doldur. Kusur görülmeyen denetimlere `OK` yaz. Birden çok kaynak aynı iddiayı sınadığında ayrı satırlarda aynı kimlik ve metni koru.
-- `rapor.md` içinde her kritik iddia için kimliği ve aynı paragrafta gerçek bağlantıyı kullan. Biçim örneği `[K1] İddia. [Kaynak](https://example.org)`. Örnek adresi gerçek kanıt sayma. HTML yorumu, kod bloğu veya satır içi kod içindeki atıf geçerli sayılmaz.
+- `rapor.md` içinde her kritik iddia için kimliği ve aynı paragrafta gerçek bağlantıyı kullan. Biçim örneği `[K1] İddia. [Kaynak](https://example.org)`. Örnek adresi gerçek kanıt sayma. HTML yorumu, kod bloğu veya satır içi kod içindeki atıf geçerli sayılmaz. Yönü `destek` olan iddiada rapor farklı bir açık yüzde veriyorsa ya da aynı cümleyi farklı ölçü, tarih veya olumsuzlukla yazıyorsa `finish` durur. Yuvarlanmış yüzde kabul edilir. Farklı kurulan cümleleri, yazıyla verilen sayıları ve yılları elle karşılaştır.
 - `araclar.json` kayıtlı araç adlarını ve kullanımlarını içerir. Yalnızca gerçek eylemleri kaydet. Oturum listesini alamıyorsan kısıtı belirt.
 
 ### Programla başlangıç ve teslim kontrolü

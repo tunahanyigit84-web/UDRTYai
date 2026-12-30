@@ -93,6 +93,38 @@ class Flow(unittest.TestCase):
                 report.write_text(body, encoding="utf-8")
                 self.close()
 
+    def test_report_matches_claim(self):
+        url = "https://example.org/a%20b"
+        self.row["url"] = url
+        report = self.d / "rapor.md"
+
+        def kapat(metin, iddia="Pay %2", yon="destek"):
+            self.row.update(iddia=iddia, yon=yon)
+            report.write_text(metin.replace("URL", url), encoding="utf-8")
+            self.close()
+            (self.d / "sonuc.json").unlink()
+
+        for metin, iddia in (
+                ("[K1] Pay %20 URL", "Pay %2"), ("Şirketin payı **%20** oldu [K1](URL).", "Pay %2"),
+                ("[Pay yüzde 20](URL) [K1]", "Pay %2"), ("| [K1] | %20 | URL |\n| Eski | %2 |", "Pay %2"),
+                ("[K1] Pay %2 değil. [Kaynak](URL)", "Pay %2"), ("Pay %2,4 [K1] URL", "Pay %2"),
+                ("Plan ücretsiz değil [K1]. URL", "Plan ücretsiz"), ("- Ağırlık 2 g [K1] <URL>", "Ağırlık 2 kg")):
+            with self.subTest(metin), self.assertRaisesRegex(ValueError, "K1"):
+                kapat(metin, iddia)
+        for metin, iddia, yon in (
+                ("[K1] Pay yüzde 2,0. URL", "Pay %2", "destek"), ("[K1] Payı ikiye katlandı URL", "Pay %2", "destek"),
+                ("Pay yaklaşık %20 [K1] URL", "Pay %19,8", "destek"), ("[K1] Pay %1'den %2'ye çıktı URL", "Pay %2", "destek"),
+                ("Pay %2,\ngelir %20 arttı [K1] URL", "Pay %2", "destek"), ("[K1] Oran %25 URL", "Dörtte biri", "destek"),
+                ("[K1] Pay %20 URL", "Pay %2", "karsi"), ("Plan ücretsiz değil [K1] URL", "Plan ücretsiz", "karsi"),
+                ("[K1] Pay %1.000 URL", "Pay %2", "destek")):
+            with self.subTest(metin):
+                kapat(metin, iddia, yon)
+        # Aynı birimdeki başka iddianın oranı uyumsuzluk sayılmaz.
+        self.data["kanit"].append(dict(self.row, id="K2", iddia="Gelir %20", yon="destek"))
+        kapat("[K1] Pay düştü. [K2] Gelir %20 URL")
+        with self.assertRaisesRegex(ValueError, "K1"):
+            kapat("- [K1] Pay %20 URL\n- [K2] Gelir %20 URL")
+
     def test_decay(self):
         self.close()
         for _ in range(10):

@@ -9,7 +9,7 @@ import sys
 import tempfile
 import uuid
 import xml.etree.ElementTree as ET
-from decimal import Decimal
+from decimal import ROUND_HALF_UP, Decimal
 from html.parser import HTMLParser
 from datetime import datetime, timezone
 from pathlib import Path
@@ -933,6 +933,53 @@ def _atif_var(para, url):
                      rf"|(?<!\S)\(?{u}(?=[.,;:!?)]*(?:\s|\Z))", para)
 
 
+def _duz(s):
+    return " ".join(s.replace("İ", "i").replace("I", "ı").lower().strip(" .:;|").split())
+
+
+def _yuzdeler(metin):
+    """Açık oranları ver. Belirsiz yazım varsa boş küme döner ve karşılaştırma yapılmaz."""
+    oranlar = {_yuzde(m) for m in _YUZDE.finditer(_duz(metin))}
+    return set() if None in oranlar else oranlar
+
+
+def rapor_farki(paragraflar, kanit):
+    """Atıflı cümledeki açık oran ve aynı kalıptaki farkları kayıttaki iddiayla karşılaştır."""
+    iddialar, yonler = {}, {}
+    for row in kanit:
+        iddialar[row["id"]] = row["iddia"]
+        yonler.setdefault(row["id"], set()).add(row["yon"])
+    hedef = r"\((?:[^()\n]|\([^()\n]*\))*\)"
+    for birim in (b for p in paragraflar
+                  for b in re.split(r"\n(?=[ \t]*(?:[-+*][ \t]|\d+[.)][ \t]|\|))", p)):
+        kimlikler = set(re.findall(r"\[(K\d+)\]", birim))
+        # Karşı veya belirsiz kanıtta raporun iddiadan ayrılması beklenir.
+        if not kimlikler or any(yonler[k] != {"destek"} for k in kimlikler):
+            continue
+        metin = re.sub(rf"\[K\d+\](?:{hedef})?", " ", birim)
+        adsiz = re.sub(rf"\[[^\[\]\n]*\]{hedef}", " ", metin)
+        metin = re.sub(rf"\[([^\[\]\n]*)\]{hedef}", r"\1", metin)
+        metin, adsiz = (re.sub(r"<?https?://\S+|[*_]|(?m:^[ \t]*(?:[-+>]|#+|\d+[.)])[ \t]+)", " ", m)
+                        for m in (metin, adsiz))
+        beklenen = [_yuzdeler(iddialar[k]) for k in kimlikler]
+        bulunan = _yuzdeler(metin)
+        # Yuvarlanmış oran kabul edilir: %19,8 yerine %20.
+        if bulunan and all(beklenen) and not any(
+                x.quantize(y, ROUND_HALF_UP) == y for o in beklenen for x in o for y in bulunan):
+            return f"{', '.join(sorted(kimlikler))} için rapordaki yüzde iddiayla uyuşmuyor"
+        cumleler = {_duz(c): c for m in (metin, adsiz) for c in re.split(r"(?<=[.!?])\s+", m)}
+        for k in kimlikler:
+            iddia = _duz(iddialar[k])
+            if iddia in cumleler:
+                continue
+            for c in cumleler.keys() - {_duz(iddialar[i]) for i in kimlikler}:
+                fark = "olumsuzluk" if re.fullmatch(re.escape(iddia) + r" de[ğg]il(?:dir)?", c) \
+                    else okuma_farki(iddialar[k], cumleler[c])
+                if fark:
+                    return f"{k} için raporda {fark} farkı var"
+    return None
+
+
 def proje_kontrol(d, p, rapor, onizleme=False):
     gerekli = proje_plani(p)
     kontroller = p.get("kontroller")
@@ -1111,6 +1158,8 @@ def finish(d, session=None, onizleme=False):
         require(any(f"[{key}]" in para and _atif_var(para, url) for para in paragraflar),
                 f"{key} ve bağlantısı aynı paragrafta olmalı")
     require(claims and set(claims) == set(re.findall(r"\[(K\d+)\]", "\n\n".join(paragraflar))), "Kanıt eşleşmedi")
+    fark = rapor_farki(paragraflar, data["kanit"])
+    require(not fark, f"{fark}. Raporu veya kaydı düzelt.")
     result = dict(tur=kind, kusur=[k for k in CHECKS if audit[k].strip() != "OK"], araclar=summary)
     if "adaylar" in initial:
         selection = candidates(kind, read(d / "araclar.json"), initial["adaylar"]["alanlar"])
