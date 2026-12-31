@@ -94,6 +94,8 @@ Derin araştırmada her kanıtta kaynağın somut bulgusunu `dayanak` alanına y
 
 Aynı kalıpta tek bir açık yüzde varsa `--derin`, “Pay %2” iddiasına “Pay yüzde 20” bulgusuyla tam destek verilmesini durdurur. %2,5 ve 2.5% eşdeğerdir. Birden çok oranı, yüzde puan farklarını ve ayırıcıdan sonra üç basamak bulunan belirsiz sayıları elle incele. Payda, dönem ve kapsamı her zaman kaynaktan doğrula.
 
+Kaynak için gizli değer içermeyen kalıcı bağlantı kullan. `finish`, kanıt URL’sindeki sorgu ve # bölümünde token, api_key, password gibi bilinen parametre adları doluysa kapanışı durdurur. Bu denetim daha önce yazılmış verileri temizlemez ve raporun serbest metnini taramaz. Kaydetmeden önce adresleri ayrıca incele.
+
 Rapordaki oranı kanıt kaydıyla da karşılaştır. `finish`, tek oran içeren destek iddiası ile atıf bölümünde tek açık oran varsa değerleri karşılaştırır. Ek cümleler ve farklı sözcükler bu denetimi kaldırmaz. Bir satırdaki ayrı iddiaların her birinde kimliği tutarlı biçimde başa veya sona koy. Örneğin “A payı %5 [K1] B payı %70 [K2]” için K2 kaydı %7 ise rapor durur. Aynı tek oranı içeren destek kaydı ve rapor bölümü bir yıl veya açık tarihle başlıyor ve kalan ifade aynı kalıbı izliyorsa yıllar da karşılaştırılır. “2025 pay %2” için “2026 pay %2” durdurulur. “2025’te” ve “2025 yılında” aynı yılı gösterir. Bu kontrol gün veya ay farkını sınamaz. Aynı konuyu ve aynı tek oranı taşıyan destek kaydı ile rapor bölümünde, orandan hemen sonra gelen son fiilin yönü de kontrol edilir. “Arttı” ve “yükseldi” artış, “azaldı”, “düştü” ve “geriledi” azalış bildirir. Olumsuz, dolaylı ve birden fazla cümle içeren anlatımları ayrıca doğrula. Toplu atıfları, karışık konumları, ek sayıları, örneklem büyüklüğünü, dönem aralıklarını ve çoklu oranları elle incele. Aynı kalıptaki tek oranlı destek ifadelerinde “Pay %2 arttı” ile “Pay 2 yüzde puan arttı” farklı birimlerdir. “2 yüzde puanı”, “yüzde 2 puan” ve “%2 puan” puan olarak değerlendirilir. Yalnız “puan” yazılmışsa, birden çok oran varsa veya cümle yapısı değişmişse birimi elle doğrula. Bu denetim anlam eşleşmesini kanıtlamaz. HTML yorumları, satır içi kod, çitli kod ve girintili kod bloklarındaki atıflar tek başına yetmez. Yeni blokta dört sütun girinti kod sayılır. Basit listelerde girinti madde metninin başladığı sütuna göre ölçülür. Açık paragrafın devamı korunur. İç içe listeler ve alıntılardaki kodu ayrıca doğrula. Bağlantı başlıkları ve basit Markdown referansları desteklenir. Çoklu iddiaları, farklı cümle yapılarını, bağlantı metinlerini ve karmaşık Markdown gösterimini ayrıca gözle doğrula.
 
 ## Araçları karşılaştırma
@@ -107,3 +109,15 @@ Rapordaki oranı kanıt kaydıyla da karşılaştır. `finish`, tek oran içeren
 ```
 
 Her ad oturumda yer almalı. Aynı görevdeki araçlar için aynı örnek kimliklerini kullan. Sonuçlar `dogru`, `eksik`, `yanlis` veya `hata` olabilir. Kritik yanlışı bulunan araç önerilmez. Tek aday bir üstünlük ölçümü sağlamaz.
+
+## Kesintiden sonra yeniden deneme
+
+`finish` sonucu aynı dizinde geçici dosyaya yazar ve kapattıktan sonra mevcut bir sonucun üzerine yazmadan `sonuc.json` adıyla kaydeder. Yazma hatasında nedeni giderip kapanışı yeniden dene. Önceki sonuçları silme. Windows dışında dosya sistemi sabit bağlantıları desteklemelidir. İşlem zorla sonlandırılırsa geçici dosya kalabilir.
+
+## Yinelenen JSON alanları
+
+Bir nesnede her alan adını yalnız bir kez kullan. Örneğin aynı kanıtta iki farklı `iddia` varsa kapanış durur. Kaynaktan doğru ifadeyi doğrula, taslağı düzelt ve tekrar dene. Her ikisi de gerekliyse ayrı kanıt kayıtları kullan. Farklı nesnelerde aynı alan adına izin verilir.
+
+## Gizli HTML atıfları
+
+Atıf numarası ve bağlantı aynı görünür paragrafta yer almalı. Python denetimi HTML `hidden` niteliğini taşıyan öğeleri ve içeriklerini atıf eşleştirmesinden çıkarır. Kapanmayan bir gizli öğe devamındaki metni de gizleyebilir. CSS, betikler ve tarayıcının bozuk HTML yorumunu son önizlemede ayrıca kontrol et.

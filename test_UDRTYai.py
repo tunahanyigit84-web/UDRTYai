@@ -6,6 +6,107 @@ import UDRTYai as udr
 
 
 class Flow(unittest.TestCase):
+    def test_html_hidden_atif(self):
+        u = self.row["url"]
+        a = f"[K1] {u} "
+        gizli = [f"<span hidden>{a}</span>", f'<DIV HIDDEN="false">{a}</DIV>',
+                 f'<div title=">" hidden><div>iç</div>{a}</div>',
+                 f"<section\nhidden>\n\n{a}</section>", f"<span hidden>{a}",
+                 f"<b hidden>[K1]</b> {u}", f"[K1] <i hidden> {u} </i>",
+                 f'<span hidden="until-found">[K1]({u})</span>']
+        acik = [a, f"<span>{a}</span>", f"<span data-hidden>{a}</span>",
+                f'<div title="hidden">{a}</div>', f"<img hidden> {a}",
+                f"<span hidden><span>x</span></span> {a}",
+                f"<span hidden>x</span> [K1] <{u}>", f"\x60<span hidden>\x60 {a}"]
+        for msg in gizli + acik:
+            with self.subTest(msg=msg):
+                (self.d/"sonuc.json").unlink(missing_ok=True)
+                udr.replace_text(self.d/"rapor.md", msg)
+                if msg in gizli:
+                    with self.assertRaisesRegex(ValueError, "paragraf"):
+                        self.close()
+                    self.assertFalse((self.d/"sonuc.json").exists())
+                else:
+                    self.close()
+
+    def test_yinelenen_alan_kapanisi_durdurur(self):
+        self.row["iddia"] = "Pay %20"
+        veri = self.d / "veri.json"
+        sonuc = self.d / "sonuc.json"
+        metin = json.dumps(self.data)
+        for alan, ilk in [
+            ("iddia", '"iddia": "Pay %2"'),
+            ("yon", '"yon": "itiraz"'),
+            ("yon", r'"y\u006fn": "destek"'),
+            ("kanit", '"kanit": []'),
+        ]:
+            with self.subTest(alan=ilk):
+                sonuc.unlink(missing_ok=True)
+                ad = json.dumps(alan) + ":"
+                kaynak = metin.replace(ad, ilk + ", " + ad, 1)
+                self.assertNotEqual(kaynak, metin)
+                veri.write_text(kaynak, encoding="utf8")
+                with self.assertRaisesRegex(ValueError, "Yinelenen JSON"):
+                    udr.finish(self.d)
+                self.assertFalse(sonuc.exists())
+                self.assertEqual(veri.read_text(encoding="utf8"), kaynak)
+        sonuc.unlink(missing_ok=True)
+        self.close()
+        self.assertTrue(sonuc.exists())
+
+    def test_ayri_nesnelerde_alan_tekrari(self):
+        p = self.d / "veri.json"
+        p.write_text('[{"a":1},{"a":2,"A":3}]', encoding="utf-8-sig")
+        self.assertEqual(udr.read(p), [{"a":1},{"a":2,"A":3}])
+
+    def test_kesinti_sonrasi_tekrar(self):
+        from unittest.mock import patch
+        def kesinti(data, stream, **kwargs):
+            stream.write("{")
+            raise OSError("disk dolu")
+        once = set(self.d.iterdir()) | {self.d / "araclar.txt"}
+        with patch.object(udr.json, "dump", kesinti):
+            with self.assertRaisesRegex(OSError, "disk dolu"):
+                self.close()
+        self.assertEqual(once, set(self.d.iterdir()))
+        self.close()
+        self.assertIn("tur", udr.read(self.d / "sonuc.json"))
+
+    def test_eszamanli_sonuc_korunur(self):
+        from unittest.mock import patch
+        hedef = self.d / "sonuc.json"
+        dump = json.dump
+        def yaris(data, stream, **kwargs):
+            dump(data, stream, **kwargs)
+            with hedef.open("xb") as out:
+                out.write(b'{"ilk":1}')
+        once = set(self.d.iterdir()) | {self.d / "araclar.txt"}
+        with patch.object(udr.json, "dump", yaris):
+            with self.assertRaises(FileExistsError):
+                self.close()
+        self.assertEqual(hedef.read_bytes(), b'{"ilk":1}')
+        self.assertEqual(once | {hedef}, set(self.d.iterdir()))
+
+    def test_kaynak_url_gizli_parametre(self):
+        engel = ["?token=example", "?api_key=example", "?lang=tr&ACCESS_TOKEN=example",
+                 "?%61pi%5Fkey=example", "?api-key=example", "?x=1&token=&token=example",
+                 "#access_token=example", "#/callback?refresh_token=example",
+                 "?client_secret=example", "?password=example"]
+        izin = ["?tokenizer=example", "?q=token", "?token=", "?lang=tr&page=2",
+                "#api_key", "?key=article", "?topic=access_token", "/token/example"]
+        for ek in engel + izin:
+            with self.subTest(ek=ek):
+                (self.d/"sonuc.json").unlink(missing_ok=True)
+                self.row["url"] = "https://example.org"+ek
+                udr.replace_text(self.d/"rapor.md", "[K1] "+self.row["url"])
+                if ek in engel:
+                    with self.assertRaisesRegex(ValueError, "gizli") as err:
+                        self.close()
+                    self.assertNotIn("example", str(err.exception))
+                    self.assertFalse((self.d/"sonuc.json").exists())
+                else:
+                    self.close()
+
     def test_girintili_atif(self):
         atif = "[K1] "+self.row["url"]
         kod = ["    ", "\t", "  \t", "Sonuç\n\n    ", "    kod\n    ",

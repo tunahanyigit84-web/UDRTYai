@@ -3,7 +3,7 @@ name: udr
 description: "Ultra Deep Research TY ai. Use when someone invokes /udr or begins a request with UDR to analyze or develop any existing or new project, research a question, design a deliverable or verify a claim. Do not activate for unrelated requests or mentions in quotations."
 ---
 
-# Ultra Deep Research TY ai · v4.9
+# Ultra Deep Research TY ai · v5.3
 
 For every invocation, check the current source again. If the user has explicitly configured a private UDR launcher, refresh and verify the release through that launcher before using it. Never assume access to a private account or silently use a stale snapshot if verification fails. Otherwise report only this installed copy's version. For “UDR sürüm” or “UDR surum”, report the version, source and verification status without starting a report. For “UDR” alone, ask for the research question.
 

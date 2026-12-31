@@ -13,9 +13,9 @@ from decimal import Decimal
 from html.parser import HTMLParser
 from datetime import datetime, timezone
 from pathlib import Path
-from urllib.parse import urlsplit
+from urllib.parse import parse_qsl, urlsplit
 
-SURUM = "4.9"
+SURUM = "5.3"
 ROOT = Path("runs")
 TYPES = ("genel", "bilim", "teknoloji", "fiyat")
 CHECKS = {
@@ -33,8 +33,29 @@ def save(path, data):
         json.dump(data, f, ensure_ascii=False, indent=2)
 
 
+def save_result(path, data):
+    # Publish only a closed file, without replacing another writer's result.
+    fd, name = tempfile.mkstemp(dir=path.parent, prefix=".UDRTYai-")
+    temp = Path(name)
+    try:
+        with os.fdopen(fd, "w", encoding="utf8") as stream:
+            json.dump(data, stream, ensure_ascii=False, indent=2)
+        if os.name == "nt":
+            temp.rename(path)
+        else:
+            os.link(temp, path)
+    finally:
+        temp.unlink(missing_ok=True)
+
+
+def _tekil_alanlar(ciftler, hata="Yinelenen JSON alanı. Aynı nesnede her alanı bir kez kullanın."):
+    veri = dict(ciftler)
+    require(len(veri) == len(ciftler), hata)
+    return veri
+
+
 def read(path):
-    return json.loads(path.read_text(encoding="utf-8-sig"))
+    return json.loads(path.read_text(encoding="utf-8-sig"), object_pairs_hook=_tekil_alanlar)
 
 
 def plan(kind):
@@ -690,9 +711,7 @@ def _html_yeri(d, cikti, ad):
 
 
 def _tekil_etiketler(ciftler):
-    veri = dict(ciftler)
-    require(len(veri) == len(ciftler), "Grafik etiketi tekrarlı")
-    return veri
+    return _tekil_alanlar(ciftler, "Grafik etiketi tekrarlı")
 
 
 def _grafik_degerleri(d, ham, svg):
@@ -1090,10 +1109,60 @@ def _girintili_kodu_ayikla(rapor):
     return "\n".join(satirlar)
 
 
+class _GizliHTML(HTMLParser):
+    """Sadece hidden bölgelerini ayır. Markdown bağlantılarını aynen koru."""
+    bos = set("area base br col embed hr img input link meta param source track wbr".split())
+
+    def __init__(self, metin):
+        super().__init__(convert_charrefs=False)
+        self.metin = metin
+        self.satir = [0] + [m.end() for m in re.finditer("\n", metin)]
+        self.etiket = None
+        self.derinlik = 0
+        self.araliklar = []
+
+    def konum(self):
+        satir, sutun = self.getpos()
+        return self.satir[satir - 1] + sutun
+
+    def handle_starttag(self, tag, attrs):
+        if self.derinlik:
+            if tag == self.etiket:
+                self.derinlik += 1
+        elif any(k == "hidden" for k, _ in attrs):
+            self.bas = self.konum()
+            if tag in self.bos:
+                self.araliklar.append((self.bas, self.bas + len(self.get_starttag_text())))
+            else:
+                self.etiket, self.derinlik = tag, 1
+
+    handle_startendtag = handle_starttag
+
+    def handle_endtag(self, tag):
+        if self.derinlik and tag == self.etiket:
+            self.derinlik -= 1
+            if not self.derinlik:
+                self.araliklar.append((self.bas, self.metin.index(">", self.konum()) + 1))
+
+    def ayikla(self):
+        self.feed(self.metin)
+        self.close()
+        if self.derinlik:
+            self.araliklar.append((self.bas, len(self.metin)))
+        parcalar, son = [], 0
+        for bas, bitis in self.araliklar:
+            parcalar.extend((self.metin[son:bas], " " + "\n" * self.metin.count("\n", bas, bitis)))
+            son = bitis
+        return "".join(parcalar) + self.metin[son:]
+
+
 def _atif_paragraflari(rapor):
     """Görünür paragrafları, referans bağlantıları açılmış ve görünmeyen tanımları atılmış olarak ver."""
     adresler, paragraflar = {}, []
-    for para in re.split(r"\n[ \t]*\n", _girintili_kodu_ayikla(_gorunur_rapor(rapor))):
+    metin = _girintili_kodu_ayikla(_gorunur_rapor(rapor))
+    if "hidden" in metin.lower() and "<" in metin:
+        metin = _GizliHTML(metin).ayikla()
+    for para in re.split(r"\n[ \t]*\n", metin):
         para = para.lstrip("\n")
         while m := _BAGLANTI_TANIMI.match(para):
             adresler.setdefault(m[2].casefold(), m[3])
@@ -1213,6 +1282,21 @@ def _rapor_yuzdesi(paragraflar, claims, kanit):
                         raise ValueError(f"{key} için raporda yön farkı var, artış veya azalışı doğrula")
 
 
+_GIZLI_PARAMETRELER = frozenset({
+    "token", "access_token", "refresh_token", "id_token", "api_key", "apikey",
+    "client_secret", "password", "x_amz_signature", "x_goog_signature",
+})
+
+
+def _gizli_parametre(adres):
+    """Kayıtlı kaynak URL'sinin açık sorgu ve parça parametrelerini incele."""
+    for kisim in (adres.query, adres.fragment, adres.fragment.partition("?")[2]):
+        for ad, deger in parse_qsl(kisim):
+            if deger.strip() and ad.strip().casefold().replace("-", "_") in _GIZLI_PARAMETRELER:
+                return True
+    return False
+
+
 def finish(d, session=None, onizleme=False):
     summary = export_scan(d, session, closing=True)
     initial = read(d / "plan.json")
@@ -1234,6 +1318,8 @@ def finish(d, session=None, onizleme=False):
         require(parsed.scheme in ("https", "http") and parsed.hostname and parsed.username is None
                 and not re.search(r"\s", url),
                 "URL hatalı")
+        require(not _gizli_parametre(parsed),
+                f"{key} kaynak bağlantısında gizli parametre olabilir, herkese açık adres kullan")
         require(row["yon"] in ("destek", "karsi", "belirsiz"), "Yön hatalı")
         if initial.get("ikinci_okuma_gerekli"):
             check_reading(row)
@@ -1250,7 +1336,7 @@ def finish(d, session=None, onizleme=False):
         result["proje"] = proje_kontrol(d, data.get("proje"), report, onizleme)
     elif onizleme:
         raise ValueError("Önizleme için proje planı gerekli")
-    save(d / "sonuc.json", result)
+    save_result(d / "sonuc.json", result)
     return plan(kind)
 
 

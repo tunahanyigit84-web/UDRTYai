@@ -10,6 +10,8 @@ Use a separate pass to find the strongest counterexample. Test the alternative e
 
 ## Inspect each claim
 
+Kaynak için gizli değer içermeyen kalıcı bağlantı kullan. `finish`, kanıt URL’sindeki sorgu ve # bölümünde token, api_key, password gibi bilinen parametre adları doluysa kapanışı durdurur. Bu denetim daha önce yazılmış verileri temizlemez ve raporun serbest metnini taramaz. Kaydetmeden önce adresleri ayrıca incele.
+
 Rapordaki oranı kanıt kaydıyla da karşılaştır. `finish`, tek oran içeren destek iddiası ile atıf bölümünde tek açık oran varsa değerleri karşılaştırır. Ek cümleler ve farklı sözcükler bu denetimi kaldırmaz. Bir satırdaki ayrı iddiaların her birinde kimliği tutarlı biçimde başa veya sona koy. Örneğin “A payı %5 [K1] B payı %70 [K2]” için K2 kaydı %7 ise rapor durur. Aynı tek oranı içeren destek kaydı ve rapor bölümü bir yıl veya açık tarihle başlıyor ve kalan ifade aynı kalıbı izliyorsa yıllar da karşılaştırılır. “2025 pay %2” için “2026 pay %2” durdurulur. “2025’te” ve “2025 yılında” aynı yılı gösterir. Bu kontrol gün veya ay farkını sınamaz. Aynı konuyu ve aynı tek oranı taşıyan destek kaydı ile rapor bölümünde, orandan hemen sonra gelen son fiilin yönü de kontrol edilir. “Arttı” ve “yükseldi” artış, “azaldı”, “düştü” ve “geriledi” azalış bildirir. Olumsuz, dolaylı ve birden fazla cümle içeren anlatımları ayrıca doğrula. Toplu atıfları, karışık konumları, ek sayıları, örneklem büyüklüğünü, dönem aralıklarını ve çoklu oranları elle incele. Aynı kalıptaki tek oranlı destek ifadelerinde “Pay %2 arttı” ile “Pay 2 yüzde puan arttı” farklı birimlerdir. “2 yüzde puanı”, “yüzde 2 puan” ve “%2 puan” puan olarak değerlendirilir. Yalnız “puan” yazılmışsa, birden çok oran varsa veya cümle yapısı değişmişse birimi elle doğrula. Bu denetim anlam eşleşmesini kanıtlamaz. HTML yorumları, satır içi kod, çitli kod ve girintili kod bloklarındaki atıflar tek başına yetmez. Yeni blokta dört sütun girinti kod sayılır. Basit listelerde girinti madde metninin başladığı sütuna göre ölçülür. Açık paragrafın devamı korunur. İç içe listeler ve alıntılardaki kodu ayrıca doğrula. Bağlantı başlıkları ve basit Markdown referansları desteklenir. Çoklu iddiaları, farklı cümle yapılarını, bağlantı metinlerini ve karmaşık Markdown gösterimini ayrıca gözle doğrula.
 Compare percentages with the original passage. Check the denominator, period and scope. The Python deep check flags a single conflicting percentage in otherwise matching sentences, such as %2 versus yüzde 20. Review percentage points, multiple rates and ambiguous separators manually.
 
@@ -60,3 +62,15 @@ Birden fazla alan varsa ilgili kontrolleri birlikte uygula. Listede olmayan işl
 ## UDR iş sonu mesajı
 
 UDR kullanılan her işte, aynı sohbetin devamında tamamlanan işler dahil, kullanıcıya verilen son yanıtın en sonunda bir kez durum bildir. Önce sonucu ve varsa doğrulanmış bağlantıları göster. UDR maddeleri incelenmiş, işe uygun olanlar uygulanmış, gerekli kontroller ve istenen teslimler doğrulanmışsa son satıra aynen “✅ UDR maddeleri başarıyla analiz edildi ve bu iş için gerekli olanlar uygulandı.” yaz. Bir gereklilik eksikse veya doğrulanamadıysa “⚠️ UDR incelemesi kısmen tamamlandı.” yazıp eksik maddeyi ve nedenini kısaca belirt. Hiç başlanamadıysa engeli bildir. Yalnızca araç çağrısı, test başarısı veya dosya varlığı tam başarı için yeterli değildir. Ara yanıtlara, konu sorma, sürüm ve kurulum kontrollerine, UDR kullanılmayan işlere veya sessiz kalması gereken bakım turlarına ekleme. Ayrı bildirim gönderme.
+
+## Interrupted writes
+
+The Python command stages the result in the same directory and publishes it only after closing the file. Retry after fixing a write error. Never remove an existing result to force a retry. Non-Windows systems require hard link support. A forced stop can leave a temporary file.
+
+## Duplicate JSON fields
+
+Use each field name once per object. If a claim or its direction appears twice in one record, check the source and correct the draft before retrying. Preserve distinct claims in separate evidence records.
+
+## Hidden citations
+
+Keep the citation ID and URL visible in the same paragraph. The Python checker excludes elements with the HTML hidden attribute and their contents. Inspect the final rendering separately for CSS, scripts and malformed HTML.
