@@ -15,7 +15,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from urllib.parse import urlsplit
 
-SURUM = "4.3"
+SURUM = "4.4"
 ROOT = Path("runs")
 TYPES = ("genel", "bilim", "teknoloji", "fiyat")
 CHECKS = {
@@ -1051,6 +1051,58 @@ def export_scan(d, session=None, closing=False):
     return summary
 
 
+def _gorunur_rapor(rapor):
+    """Kod örnekleri ve yorumlar atıf veya teslim kanıtı sayılmaz."""
+    # Tek geçiş gerekir: yorumdaki ``` veya koddaki <!-- sonraki görünür metni silmemeli.
+    # Kapanış çiti açılıştan uzun olabilir. Backtick çitinin açılış satırında başka backtick olamaz.
+    return re.sub(r"(?ms)^ {0,3}(?:(```+)[^`\n]*|(~~~+)[^\n]*)\n.*?(?:^ {0,3}(?:\1`*|\2~*)[ \t]*$|\Z)"
+                  r"|<!--.*?(?:-->|\Z)|(?<!`)(`+)(?!`)[^\n]*?(?<!`)\3(?!`)", "", rapor)
+
+
+_BAGLANTI_TANIMI = re.compile(
+    r"\A((?: {0,3}#[^\n]*\n)?) {0,3}\[([^\[\]\n]+)\]:[ \t]*<?([^\s<>]+)>?"
+    r"(?:[ \t]+(?:\"[^\"\n]*\"|'[^'\n]*'|\([^()\n]*\)))?[ \t]*(?:\n|\Z)")
+
+
+def _atif_paragraflari(rapor):
+    """Görünür paragrafları, referans bağlantıları açılmış ve görünmeyen tanımları atılmış olarak ver."""
+    adresler, paragraflar = {}, []
+    for para in re.split(r"\n[ \t]*\n", _gorunur_rapor(rapor)):
+        para = para.lstrip("\n")
+        while m := _BAGLANTI_TANIMI.match(para):
+            adresler.setdefault(m[2].casefold(), m[3])
+            para = m[1] + para[m.end():]
+        paragraflar.append(para)
+
+    def ac(m):
+        url = adresler.get((m[2] or m[1]).casefold())
+        return f"[{m[1]}]({url})" if url else m[0]
+    return [re.sub(r"\[([^\[\]\n]+)\](?:\[([^\[\]\n]*)\])?(?![\[(:])", ac, p) for p in paragraflar]
+
+
+def _atif_var(para, url):
+    u = re.escape(url)
+    return re.search(rf"\]\([ \t]*<?{u}>?(?:[ \t]+(?:\"[^\"\n]*\"|'[^'\n]*'))?[ \t]*\)|<{u}>"
+                     rf"|(?<!\S)\(?{u}(?=[.,;:!?)]*(?:\s|\Z))", para)
+
+
+
+def _rapor_yuzdesi(paragraflar, claims, kanit):
+    """Tek destek iddiasının açıkça eşleşen cümlesini denetle."""
+    disla = {r["id"] for r in kanit if r["yon"] != "destek"}
+    for para in paragraflar:
+        for birim in re.split(r"\n(?=[ \t]*(?:[-+*][ \t]|\d+[.)][ \t]|\|))", para):
+            ids = set(re.findall(r"\[(K\d+)\]", birim))
+            if len(ids) != 1 or ids & disla:
+                continue
+            key = next(iter(ids))
+            metin = re.sub(r"\[K\d+\](?:\([^\n)]*\))?", " ", birim)
+            metin = re.sub(r"\[[^\[\]\n]*\]\(https?://[^\n)]*\)", " ", metin)
+            metin = re.sub(r"<?https?://\S+|[*_]|(?m:^[ \t]*[-+>] )", " ", metin)
+            if okuma_farki(claims[key], metin.strip(" .:;|")) == "yüzde":
+                raise ValueError(f"{key} için raporda yüzde farkı var")
+
+
 def finish(d, session=None, onizleme=False):
     summary = export_scan(d, session, closing=True)
     initial = read(d / "plan.json")
@@ -1062,6 +1114,7 @@ def finish(d, session=None, onizleme=False):
     audit = data["denetim"]
     require(set(audit) == set(CHECKS) and all(map(filled, audit.values())), "Denetim eksik")
     claims = {}
+    paragraflar = _atif_paragraflari(report)
     for row in data["kanit"]:
         require(all(filled(row.get(k)) for k in FIELDS), "Kanıt alanı eksik")
         key, url = row["id"], row["url"]
@@ -1074,10 +1127,11 @@ def finish(d, session=None, onizleme=False):
         require(row["yon"] in ("destek", "karsi", "belirsiz"), "Yön hatalı")
         if initial.get("ikinci_okuma_gerekli"):
             check_reading(row)
-        require(any(f"[{key}]" in para and (f"]({url})" in para or f"<{url}>" in para
-                    or url in para.split()) for para in re.split(r"\n[ \t]*\n", report)),
-                f"{key} ve bağlantısı aynı paragrafta olmalı")
-    require(claims and set(claims) == set(re.findall(r"\[(K\d+)\]", report)), "Kanıt eşleşmedi")
+        require(any(f"[{key}]" in para and _atif_var(para, url) for para in paragraflar),
+                f"{key} ve bağlantısı aynı görünür paragrafta olmalı")
+    gorunen = set(re.findall(r"\[(K\d+)\]", "\n".join(paragraflar)))
+    require(claims and set(claims) == gorunen, "Kanıt eşleşmedi")
+    _rapor_yuzdesi(paragraflar, claims, data["kanit"])
     result = dict(tur=kind, kusur=[k for k in CHECKS if audit[k].strip() != "OK"], araclar=summary)
     if "adaylar" in initial:
         selection = candidates(kind, read(d / "araclar.json"), initial["adaylar"]["alanlar"])

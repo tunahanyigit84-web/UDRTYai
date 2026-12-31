@@ -9,6 +9,8 @@ For each material subquestion, seek primary evidence suited to it. Use official 
 Use a separate pass to find the strongest counterexample. Test the alternative explanation against the same quality standard. If only one model is available, say that you performed two passes. Do not imply that a second person or system reviewed the evidence.
 
 ## Inspect each claim
+
+Rapordaki oranı kanıt kaydıyla da karşılaştır. `finish`, tek destek kimliğinin bulunduğu aynı kalıptaki “Pay %20” ifadesini “Pay %2” kaydıyla kapatmaz. HTML yorumları, satır içi kod ve çitli kod bloklarındaki atıflar tek başına yetmez. Bağlantı başlıkları ve basit Markdown referansları desteklenir. Çoklu iddiaları, farklı cümle yapılarını, bağlantı metinlerini ve karmaşık Markdown gösterimini ayrıca gözle doğrula.
 Compare percentages with the original passage. Check the denominator, period and scope. The Python deep check flags a single conflicting percentage in otherwise matching sentences, such as %2 versus yüzde 20. Review percentage points, multiple rates and ambiguous separators manually.
 
 Split compound sentences into individually verifiable statements. Track a short claim ID, document URL or DOI, publisher, precise section or page, dates, access level, study population, dataset origin and what the passage actually establishes. Do not repeat a source's promotional language as an independent performance claim.
