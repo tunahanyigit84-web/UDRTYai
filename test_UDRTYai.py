@@ -154,6 +154,42 @@ class Flow(unittest.TestCase):
             self.assertEqual(udr.plan("bilim")["ornek"], 0)
         self.assertIn("atlandı",log.getvalue())
 
+    def test_report_extra_sentence(self):
+        for metin in ("Pazar büyüyor. Pay %20 oldu. [K1] https://example.org",
+                      "Pay %20 oldu. Pazar büyüyor. [K1] https://example.org"):
+            with self.subTest(metin), self.assertRaisesRegex(ValueError, "K1"):
+                self.row["iddia"] = "Pay %2 oldu."
+                (self.d / "rapor.md").write_text(metin, encoding="utf-8")
+                self.close()
+
+    def test_rapor_kanit(self):
+        self.row["iddia"] = "Pay %2."
+        u = self.row["url"]
+        yanlis = [f"Pay %20. [K1] {u}", f"[K1] Pay yüzde 20. [veri]({u})",
+                  f"**Pay %20** [K1]({u})", f"Pay %2. [K1] {u}\n\nPay %20. [K1] {u}"]
+        gizli = [f"<!-- [K1] {u} -->", f"`[K1] {u}`", f"```md\n[K1] {u}\n```", f"~~~\n[K1] {u}\n~~~"]
+        dogru = [f"Pay %2. [K1] {u}.", f"Pay %2. [K1] ({u})",
+                 f'Pay %2. [K1] [veri]({u} "Ad")', f"Pay %2. [K1] [veri][a]\n\n[a]: {u}",
+                 f"Pay yüzde 2. [K1] {u}", f"Pay %2,00. [K1]({u})"]
+        for grup, liste in [("yanlis", yanlis), ("gizli", gizli), ("dogru", dogru)]:
+            for msg in liste:
+                with self.subTest(grup=grup, msg=msg):
+                    (self.d/"sonuc.json").unlink(missing_ok=True)
+                    udr.replace_text(self.d/"rapor.md", msg)
+                    if grup == "dogru":
+                        self.close()
+                    else:
+                        with self.assertRaisesRegex(ValueError, "yüzde" if grup=="yanlis" else "paragraf"):
+                            self.close()
+                        self.assertFalse((self.d/"sonuc.json").exists())
+
+    def test_rapor_karsi_ve_belirsiz(self):
+        for yon in ("karsi", "belirsiz"):
+            self.row.update(iddia="Pay %2.", yon=yon)
+            (self.d/"sonuc.json").unlink(missing_ok=True)
+            udr.replace_text(self.d/"rapor.md", "Pay %20. [K1] https://example.org")
+            self.close()
+
     def test_wrong_source(self):
         for msg in ("[K1] https://example.org.invalid","[K1]\n  \nhttps://example.org"):
             (self.d / "rapor.md").write_text(msg,encoding="utf8")

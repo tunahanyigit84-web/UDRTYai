@@ -94,6 +94,8 @@ Derin araştırmada her kanıtta kaynağın somut bulgusunu `dayanak` alanına y
 
 Aynı kalıpta tek bir açık yüzde varsa `--derin`, “Pay %2” iddiasına “Pay yüzde 20” bulgusuyla tam destek verilmesini durdurur. %2,5 ve 2.5% eşdeğerdir. Birden çok oranı, yüzde puan farklarını ve ayırıcıdan sonra üç basamak bulunan belirsiz sayıları elle incele. Payda, dönem ve kapsamı her zaman kaynaktan doğrula.
 
+Rapordaki oranı kanıt kaydıyla da karşılaştır. Yönü `destek` olan iddiada `finish`, “Pay %20” ifadesini “Pay %2” kaydıyla kapatmaz. Ek cümleler ve aynı paragraftaki başka kimlikler bu denetimi durdurmaz. HTML yorumları, satır içi kod ve çitli kod bloklarındaki atıflar tek başına yetmez. Bağlantı başlıkları ve basit Markdown referansları desteklenir. Aynı cümledeki ek oranları, yılları, yazıyla verilen sayıları, artış ve azalış yönünü, bağlantı metinlerini ve karmaşık Markdown gösterimini ayrıca gözle doğrula.
+
 ## Araçları karşılaştırma
 
 `python3 -B UDRTYai.py pilot deneme.json --oturum oturum.json` komutu aynı görevde önceden toplanan sonuçları karşılaştırır. Araçları veya izinleri kendisi sınamaz.

@@ -9,13 +9,13 @@ import sys
 import tempfile
 import uuid
 import xml.etree.ElementTree as ET
-from decimal import ROUND_HALF_UP, Decimal
+from decimal import Decimal, ROUND_HALF_UP
 from html.parser import HTMLParser
 from datetime import datetime, timezone
 from pathlib import Path
 from urllib.parse import urlsplit
 
-SURUM = "4.3"
+SURUM = "4.4"
 ROOT = Path("runs")
 TYPES = ("genel", "bilim", "teknoloji", "fiyat")
 CHECKS = {
@@ -898,88 +898,6 @@ def ekran_denetimi(d, hedefler):
         raise ValueError("Chromium önizlemesi tamamlanamadı") from hata
 
 
-def _gorunur_rapor(rapor):
-    """Kod örnekleri ve yorumlar atıf veya teslim kanıtı sayılmaz."""
-    # Tek geçiş gerekir: yorumdaki ``` veya koddaki <!-- sonraki görünür metni silmemeli.
-    # Kapanış çiti açılıştan uzun olabilir. Backtick çitinin açılış satırında başka backtick olamaz.
-    return re.sub(r"(?ms)^ {0,3}(?:(```+)[^`\n]*|(~~~+)[^\n]*)\n.*?(?:^ {0,3}(?:\1`*|\2~*)[ \t]*$|\Z)"
-                  r"|<!--.*?(?:-->|\Z)|(?<!`)(`+)(?!`)[^\n]*?(?<!`)\3(?!`)", "", rapor)
-
-
-_BAGLANTI_TANIMI = re.compile(
-    r"\A((?: {0,3}#[^\n]*\n)?) {0,3}\[([^\[\]\n]+)\]:[ \t]*<?([^\s<>]+)>?"
-    r"(?:[ \t]+(?:\"[^\"\n]*\"|'[^'\n]*'|\([^()\n]*\)))?[ \t]*(?:\n|\Z)")
-
-
-def _atif_paragraflari(rapor):
-    """Görünür paragrafları, referans bağlantıları açılmış ve görünmeyen tanımları atılmış olarak ver."""
-    adresler, paragraflar = {}, []
-    for para in re.split(r"\n[ \t]*\n", _gorunur_rapor(rapor)):
-        para = para.lstrip("\n")
-        while m := _BAGLANTI_TANIMI.match(para):
-            adresler.setdefault(m[2].casefold(), m[3])
-            para = m[1] + para[m.end():]
-        paragraflar.append(para)
-
-    def ac(m):
-        url = adresler.get((m[2] or m[1]).casefold())
-        return f"[{m[1]}]({url})" if url else m[0]
-    return [re.sub(r"\[([^\[\]\n]+)\](?:\[([^\[\]\n]*)\])?(?![\[(:])", ac, p) for p in paragraflar]
-
-
-def _atif_var(para, url):
-    u = re.escape(url)
-    return re.search(rf"\]\([ \t]*<?{u}>?(?:[ \t]+(?:\"[^\"\n]*\"|'[^'\n]*'))?[ \t]*\)|<{u}>"
-                     rf"|(?<!\S)\(?{u}(?=[.,;:!?)]*(?:\s|\Z))", para)
-
-
-def _duz(s):
-    return " ".join(s.replace("İ", "i").replace("I", "ı").lower().strip(" .:;|").split())
-
-
-def _yuzdeler(metin):
-    """Açık oranları ver. Belirsiz yazım varsa boş küme döner ve karşılaştırma yapılmaz."""
-    oranlar = {_yuzde(m) for m in _YUZDE.finditer(_duz(metin))}
-    return set() if None in oranlar else oranlar
-
-
-def rapor_farki(paragraflar, kanit):
-    """Atıflı cümledeki açık oran ve aynı kalıptaki farkları kayıttaki iddiayla karşılaştır."""
-    iddialar, yonler = {}, {}
-    for row in kanit:
-        iddialar[row["id"]] = row["iddia"]
-        yonler.setdefault(row["id"], set()).add(row["yon"])
-    hedef = r"\((?:[^()\n]|\([^()\n]*\))*\)"
-    for birim in (b for p in paragraflar
-                  for b in re.split(r"\n(?=[ \t]*(?:[-+*][ \t]|\d+[.)][ \t]|\|))", p)):
-        kimlikler = set(re.findall(r"\[(K\d+)\]", birim))
-        # Karşı veya belirsiz kanıtta raporun iddiadan ayrılması beklenir.
-        if not kimlikler or any(yonler[k] != {"destek"} for k in kimlikler):
-            continue
-        metin = re.sub(rf"\[K\d+\](?:{hedef})?", " ", birim)
-        adsiz = re.sub(rf"\[[^\[\]\n]*\]{hedef}", " ", metin)
-        metin = re.sub(rf"\[([^\[\]\n]*)\]{hedef}", r"\1", metin)
-        metin, adsiz = (re.sub(r"<?https?://\S+|[*_]|(?m:^[ \t]*(?:[-+>]|#+|\d+[.)])[ \t]+)", " ", m)
-                        for m in (metin, adsiz))
-        beklenen = [_yuzdeler(iddialar[k]) for k in kimlikler]
-        bulunan = _yuzdeler(metin)
-        # Yuvarlanmış oran kabul edilir: %19,8 yerine %20.
-        if bulunan and all(beklenen) and not any(
-                x.quantize(y, ROUND_HALF_UP) == y for o in beklenen for x in o for y in bulunan):
-            return f"{', '.join(sorted(kimlikler))} için rapordaki yüzde iddiayla uyuşmuyor"
-        cumleler = {_duz(c): c for m in (metin, adsiz) for c in re.split(r"(?<=[.!?])\s+", m)}
-        for k in kimlikler:
-            iddia = _duz(iddialar[k])
-            if iddia in cumleler:
-                continue
-            for c in cumleler.keys() - {_duz(iddialar[i]) for i in kimlikler}:
-                fark = "olumsuzluk" if re.fullmatch(re.escape(iddia) + r" de[ğg]il(?:dir)?", c) \
-                    else okuma_farki(iddialar[k], cumleler[c])
-                if fark:
-                    return f"{k} için raporda {fark} farkı var"
-    return None
-
-
 def proje_kontrol(d, p, rapor, onizleme=False):
     gerekli = proje_plani(p)
     kontroller = p.get("kontroller")
@@ -992,7 +910,9 @@ def proje_kontrol(d, p, rapor, onizleme=False):
     hedefler = {}
     basliklar = {}
     denetim = dict(html=0, ham_veri=0)
-    rapor = _gorunur_rapor(rapor)
+    # Kod örnekleri ve yorumlar teslim kanıtı sayılmaz.
+    rapor = re.sub(r"(?ms)^ {0,3}(```+|~~~+)[^\n]*\n.*?(?:^ {0,3}\1[ \t]*$|\Z)", "", rapor)
+    rapor = re.sub(r"(?s)<!--.*?(?:-->|\Z)|`[^`\n]*`", "", rapor)
     for tur in MEDYA:
         dosyalar = p["medya"][tur].get("dosyalar")
         require(isinstance(dosyalar, list) and bool(dosyalar) == (tur in gerekli),
@@ -1131,6 +1051,88 @@ def export_scan(d, session=None, closing=False):
     return summary
 
 
+def _gorunur_rapor(rapor):
+    """Kod örnekleri ve yorumlar atıf veya teslim kanıtı sayılmaz."""
+    # Tek geçiş gerekir: yorumdaki ``` veya koddaki <!-- sonraki görünür metni silmemeli.
+    # Kapanış çiti açılıştan uzun olabilir. Backtick çitinin açılış satırında başka backtick olamaz.
+    return re.sub(r"(?ms)^ {0,3}(?:(```+)[^`\n]*|(~~~+)[^\n]*)\n.*?(?:^ {0,3}(?:\1`*|\2~*)[ \t]*$|\Z)"
+                  r"|<!--.*?(?:-->|\Z)|(?<!`)(`+)(?!`)[^\n]*?(?<!`)\3(?!`)", "", rapor)
+
+
+_BAGLANTI_TANIMI = re.compile(
+    r"\A((?: {0,3}#[^\n]*\n)?) {0,3}\[([^\[\]\n]+)\]:[ \t]*<?([^\s<>]+)>?"
+    r"(?:[ \t]+(?:\"[^\"\n]*\"|'[^'\n]*'|\([^()\n]*\)))?[ \t]*(?:\n|\Z)")
+
+
+def _atif_paragraflari(rapor):
+    """Görünür paragrafları, referans bağlantıları açılmış ve görünmeyen tanımları atılmış olarak ver."""
+    adresler, paragraflar = {}, []
+    for para in re.split(r"\n[ \t]*\n", _gorunur_rapor(rapor)):
+        para = para.lstrip("\n")
+        while m := _BAGLANTI_TANIMI.match(para):
+            adresler.setdefault(m[2].casefold(), m[3])
+            para = m[1] + para[m.end():]
+        paragraflar.append(para)
+
+    def ac(m):
+        url = adresler.get((m[2] or m[1]).casefold())
+        return f"[{m[1]}]({url})" if url else m[0]
+    return [re.sub(r"\[([^\[\]\n]+)\](?:\[([^\[\]\n]*)\])?(?![\[(:])", ac, p) for p in paragraflar]
+
+
+def _atif_var(para, url):
+    u = re.escape(url)
+    return re.search(rf"\]\([ \t]*<?{u}>?(?:[ \t]+(?:\"[^\"\n]*\"|'[^'\n]*'))?[ \t]*\)|<{u}>"
+                     rf"|(?<!\S)\(?{u}(?=[.,;:!?)]*(?:\s|\Z))", para)
+
+
+def _duz(s):
+    return " ".join(s.replace("İ", "i").replace("I", "ı").lower().strip(" .:;|").split())
+
+
+def _yuzdeler(metin):
+    """Açık oranları ver. Belirsiz yazım varsa boş küme döner ve karşılaştırma yapılmaz."""
+    oranlar = {_yuzde(m) for m in _YUZDE.finditer(_duz(metin))}
+    return set() if None in oranlar else oranlar
+
+
+def rapor_farki(paragraflar, kanit):
+    """Atıflı cümledeki açık oran ve aynı kalıptaki farkları kayıttaki iddiayla karşılaştır."""
+    iddialar, yonler = {}, {}
+    for row in kanit:
+        iddialar[row["id"]] = row["iddia"]
+        yonler.setdefault(row["id"], set()).add(row["yon"])
+    hedef = r"\((?:[^()\n]|\([^()\n]*\))*\)"
+    for birim in (b for p in paragraflar
+                  for b in re.split(r"\n(?=[ \t]*(?:[-+*][ \t]|\d+[.)][ \t]|\|))", p)):
+        kimlikler = set(re.findall(r"\[(K\d+)\]", birim))
+        # Karşı veya belirsiz kanıtta raporun iddiadan ayrılması beklenir.
+        if not kimlikler or any(yonler[k] != {"destek"} for k in kimlikler):
+            continue
+        metin = re.sub(rf"\[K\d+\](?:{hedef})?", " ", birim)
+        adsiz = re.sub(rf"\[[^\[\]\n]*\]{hedef}", " ", metin)
+        metin = re.sub(rf"\[([^\[\]\n]*)\]{hedef}", r"\1", metin)
+        metin, adsiz = (re.sub(r"<?https?://\S+|[*_]|(?m:^[ \t]*(?:[-+>]|#+|\d+[.)])[ \t]+)", " ", m)
+                        for m in (metin, adsiz))
+        beklenen = [_yuzdeler(iddialar[k]) for k in kimlikler]
+        bulunan = _yuzdeler(metin)
+        # Yuvarlanmış oran kabul edilir: %19,8 yerine %20.
+        if bulunan and all(beklenen) and not any(
+                x.quantize(y, ROUND_HALF_UP) == y for o in beklenen for x in o for y in bulunan):
+            return f"{', '.join(sorted(kimlikler))} için rapordaki yüzde iddiayla uyuşmuyor"
+        cumleler = {_duz(c): c for m in (metin, adsiz) for c in re.split(r"(?<=[.!?])\s+", m)}
+        for k in kimlikler:
+            iddia = _duz(iddialar[k])
+            if iddia in cumleler:
+                continue
+            for c in cumleler.keys() - {_duz(iddialar[i]) for i in kimlikler}:
+                fark = "olumsuzluk" if re.fullmatch(re.escape(iddia) + r" de[ğg]il(?:dir)?", c) \
+                    else okuma_farki(iddialar[k], cumleler[c])
+                if fark:
+                    return f"{k} için raporda {fark} farkı var"
+    return None
+
+
 def finish(d, session=None, onizleme=False):
     summary = export_scan(d, session, closing=True)
     initial = read(d / "plan.json")
@@ -1156,10 +1158,11 @@ def finish(d, session=None, onizleme=False):
         if initial.get("ikinci_okuma_gerekli"):
             check_reading(row)
         require(any(f"[{key}]" in para and _atif_var(para, url) for para in paragraflar),
-                f"{key} ve bağlantısı aynı paragrafta olmalı")
-    require(claims and set(claims) == set(re.findall(r"\[(K\d+)\]", "\n\n".join(paragraflar))), "Kanıt eşleşmedi")
+                f"{key} ve bağlantısı aynı görünür paragrafta olmalı")
+    gorunen = set(re.findall(r"\[(K\d+)\]", "\n".join(paragraflar)))
+    require(claims and set(claims) == gorunen, "Kanıt eşleşmedi")
     fark = rapor_farki(paragraflar, data["kanit"])
-    require(not fark, f"{fark}. Raporu veya kaydı düzelt.")
+    require(not fark, fark)
     result = dict(tur=kind, kusur=[k for k in CHECKS if audit[k].strip() != "OK"], araclar=summary)
     if "adaylar" in initial:
         selection = candidates(kind, read(d / "araclar.json"), initial["adaylar"]["alanlar"])
