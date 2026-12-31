@@ -9,13 +9,13 @@ import sys
 import tempfile
 import uuid
 import xml.etree.ElementTree as ET
-from decimal import Decimal, ROUND_HALF_UP
+from decimal import Decimal
 from html.parser import HTMLParser
 from datetime import datetime, timezone
 from pathlib import Path
 from urllib.parse import urlsplit
 
-SURUM = "4.4"
+SURUM = "4.9"
 ROOT = Path("runs")
 TYPES = ("genel", "bilim", "teknoloji", "fiyat")
 CHECKS = {
@@ -1064,10 +1064,36 @@ _BAGLANTI_TANIMI = re.compile(
     r"(?:[ \t]+(?:\"[^\"\n]*\"|'[^'\n]*'|\([^()\n]*\)))?[ \t]*(?:\n|\Z)")
 
 
+def _girintili_kodu_ayikla(rapor):
+    """Basit liste ve paragraf devamlarını koruyarak girintili kodu ayır."""
+    satirlar = []
+    liste = 0
+    blok_basi = True
+    for satir in rapor.split("\n"):
+        if not satir.strip():
+            satirlar.append("")
+            blok_basi = True
+            continue
+        gorunum = satir.expandtabs(4)
+        girinti = len(gorunum) - len(gorunum.lstrip(" "))
+        if girinti < liste:
+            liste = 0
+        # Girintili kod açık bir paragrafı kesemez.
+        if blok_basi and girinti >= liste + 4:
+            satirlar.append("")
+            continue
+        oge = re.match(r" {0,3}(?:[-+*]|[0-9]{1,9}[.)]) {1,4}(?=\S)", gorunum)
+        if oge:
+            liste = oge.end()
+        blok_basi = bool(re.match(r" {0,3}#{1,6}(?: |$)", gorunum[liste:]))
+        satirlar.append(satir)
+    return "\n".join(satirlar)
+
+
 def _atif_paragraflari(rapor):
     """Görünür paragrafları, referans bağlantıları açılmış ve görünmeyen tanımları atılmış olarak ver."""
     adresler, paragraflar = {}, []
-    for para in re.split(r"\n[ \t]*\n", _gorunur_rapor(rapor)):
+    for para in re.split(r"\n[ \t]*\n", _girintili_kodu_ayikla(_gorunur_rapor(rapor))):
         para = para.lstrip("\n")
         while m := _BAGLANTI_TANIMI.match(para):
             adresler.setdefault(m[2].casefold(), m[3])
@@ -1086,51 +1112,105 @@ def _atif_var(para, url):
                      rf"|(?<!\S)\(?{u}(?=[.,;:!?)]*(?:\s|\Z))", para)
 
 
-def _duz(s):
-    return " ".join(s.replace("İ", "i").replace("I", "ı").lower().strip(" .:;|").split())
+
+def _oran_donemi(s):
+    """Yalnız dönemle başlayan tek oranlı, eş kalıplı ifadeleri karşılaştır."""
+    s = " ".join(s.lower().split()).strip(" .:;|")
+    tarih = _TARIH.match(s)
+    if tarih:
+        gun = _tarih(tarih)
+        if not gun:
+            return None
+        yil, kalan = gun.year, s[tarih.end():]
+    else:
+        bas = re.match(r"((?:19|20)[0-9]{2})(?:['’](?:da|de|ta|te)| yılı(?:nda)?)?(?=\s|:)", s)
+        if not bas:
+            return None
+        yil, kalan = int(bas[1]), s[bas.end():]
+    kalip = _YUZDE.sub("%", kalan).lstrip(" :")
+    if re.search(r"\d", kalip) or not re.search(r"[^\W\d_]", kalip):
+        return None
+    return yil, kalip
 
 
-def _yuzdeler(metin):
-    """Açık oranları ver. Belirsiz yazım varsa boş küme döner ve karşılaştırma yapılmaz."""
-    oranlar = {_yuzde(m) for m in _YUZDE.finditer(_duz(metin))}
-    return set() if None in oranlar else oranlar
-
-
-def rapor_farki(paragraflar, kanit):
-    """Atıflı cümledeki açık oran ve aynı kalıptaki farkları kayıttaki iddiayla karşılaştır."""
-    iddialar, yonler = {}, {}
-    for row in kanit:
-        iddialar[row["id"]] = row["iddia"]
-        yonler.setdefault(row["id"], set()).add(row["yon"])
-    hedef = r"\((?:[^()\n]|\([^()\n]*\))*\)"
-    for birim in (b for p in paragraflar
-                  for b in re.split(r"\n(?=[ \t]*(?:[-+*][ \t]|\d+[.)][ \t]|\|))", p)):
-        kimlikler = set(re.findall(r"\[(K\d+)\]", birim))
-        # Karşı veya belirsiz kanıtta raporun iddiadan ayrılması beklenir.
-        if not kimlikler or any(yonler[k] != {"destek"} for k in kimlikler):
-            continue
-        metin = re.sub(rf"\[K\d+\](?:{hedef})?", " ", birim)
-        adsiz = re.sub(rf"\[[^\[\]\n]*\]{hedef}", " ", metin)
-        metin = re.sub(rf"\[([^\[\]\n]*)\]{hedef}", r"\1", metin)
-        metin, adsiz = (re.sub(r"<?https?://\S+|[*_]|(?m:^[ \t]*(?:[-+>]|#+|\d+[.)])[ \t]+)", " ", m)
-                        for m in (metin, adsiz))
-        beklenen = [_yuzdeler(iddialar[k]) for k in kimlikler]
-        bulunan = _yuzdeler(metin)
-        # Yuvarlanmış oran kabul edilir: %19,8 yerine %20.
-        if bulunan and all(beklenen) and not any(
-                x.quantize(y, ROUND_HALF_UP) == y for o in beklenen for x in o for y in bulunan):
-            return f"{', '.join(sorted(kimlikler))} için rapordaki yüzde iddiayla uyuşmuyor"
-        cumleler = {_duz(c): c for m in (metin, adsiz) for c in re.split(r"(?<=[.!?])\s+", m)}
-        for k in kimlikler:
-            iddia = _duz(iddialar[k])
-            if iddia in cumleler:
-                continue
-            for c in cumleler.keys() - {_duz(iddialar[i]) for i in kimlikler}:
-                fark = "olumsuzluk" if re.fullmatch(re.escape(iddia) + r" de[ğg]il(?:dir)?", c) \
-                    else okuma_farki(iddialar[k], cumleler[c])
-                if fark:
-                    return f"{k} için raporda {fark} farkı var"
+def _oran_yonu(s):
+    """Tek oranın hemen ardından gelen son fiil ve karşılaştırılabilir konu."""
+    s = " ".join(s.replace("İ", "i").replace("I", "ı").lower().split()).strip(" .:;|")
+    konu, _, fiil = _YUZDE.sub("%", s).rpartition("%")
+    fiil = fiil.strip()
+    if fiil in ("arttı", "yükseldi"):
+        return konu.strip(), 1
+    if fiil in ("azaldı", "düştü", "geriledi"):
+        return konu.strip(), -1
     return None
+
+
+_YUZDE_PUAN = re.compile(
+    rf"(?<![\w.,%]){_ORAN_SAYI}\s+yüzde\s+puan[ıi]?\b|"
+    rf"(?:{_YUZDE.pattern})\s+puan[ıi]?\b")
+
+
+def _oran_birimi(s):
+    """Tek açık yüzde veya yüzde puan ifadesini çevresindeki kalıpla eşleştir."""
+    s = " ".join(s.replace("İ", "i").replace("I", "ı").lower().split()).strip(" .:;|")
+    puan = list(_YUZDE_PUAN.finditer(s))
+    aday = puan or list(_YUZDE.finditer(s))
+    if len(aday) != 1:
+        return None
+    m = aday[0]
+    once, sonra = s[:m.start()], s[m.end():]
+    if _YUZDE.search(once) or _YUZDE.search(sonra):
+        return None
+    return (once, sonra), bool(puan)
+
+
+def _rapor_yuzdesi(paragraflar, claims, kanit):
+    """Tek oranı, açıkça önce veya sonra yazılan destek kimliğiyle karşılaştır."""
+    disla = {r["id"] for r in kanit if r["yon"] != "destek"}
+
+    def oranlar(s):
+        return [_yuzde(m) for m in _YUZDE.finditer(s.lower())]
+
+    beklenen = {k: oranlar(v) for k, v in claims.items() if k not in disla}
+    for para in paragraflar:
+        for birim in re.split(r"\n(?=[ \t]*(?:[-+*][ \t]|\d+[.)][ \t]|\|))", para):
+            metin = re.sub(r"(\[K\d+\])\([^\n)]*\)", r"\1", birim)
+            metin = re.sub(r"\[[^\[\]\n]*\]\(https?://[^\n)]*\)", " ", metin)
+            metin = re.sub(r"<?https?://\S+|[*_]|(?m:^[ \t]*[-+>] )", " ", metin)
+            parca = re.split(r"\[(K\d+)\]", metin)
+            ids, bolum = parca[1::2], parca[::2]
+            if not ids:
+                continue
+            if len(ids) == 1:
+                alanlar = [" ".join(bolum)]
+            elif not bolum[0].strip(" .:;|\t\n"):
+                alanlar = bolum[1:]
+            elif not bolum[-1].strip(" .:;|\t\n"):
+                alanlar = bolum[:-1]
+            else:
+                continue
+            if len(ids) > 1 and any(not s.strip(" .:;|\t\n") for s in alanlar):
+                continue  # Toplu atıflarda konumu tahmin etme.
+            for key, alan in zip(ids, alanlar):
+                if key not in beklenen:
+                    continue
+                if "puan" in claims[key].lower() or "puan" in alan.lower():
+                    kaynak, rapor = _oran_birimi(claims[key]), _oran_birimi(alan)
+                    if kaynak and rapor and kaynak[0] == rapor[0] and kaynak[1] != rapor[1]:
+                        raise ValueError(f"{key} için yüzde ve yüzde puan birimleri uyuşmuyor")
+                sol = beklenen[key]
+                if len(sol) != 1 or sol[0] is None:
+                    continue
+                sag = oranlar(alan)
+                if len(sag) == 1 and sag[0] is not None and sol != sag:
+                    raise ValueError(f"{key} için raporda yüzde farkı var, bağlamı doğrula")
+                if sol == sag:
+                    a, b = _oran_donemi(claims[key]), _oran_donemi(alan)
+                    if a and b and a[1] == b[1] and a[0] != b[0]:
+                        raise ValueError(f"{key} için raporda yıl farkı var, dönemi doğrula")
+                    x, y = _oran_yonu(claims[key]), _oran_yonu(alan)
+                    if x and y and x[0] == y[0] and x[1] != y[1]:
+                        raise ValueError(f"{key} için raporda yön farkı var, artış veya azalışı doğrula")
 
 
 def finish(d, session=None, onizleme=False):
@@ -1161,8 +1241,7 @@ def finish(d, session=None, onizleme=False):
                 f"{key} ve bağlantısı aynı görünür paragrafta olmalı")
     gorunen = set(re.findall(r"\[(K\d+)\]", "\n".join(paragraflar)))
     require(claims and set(claims) == gorunen, "Kanıt eşleşmedi")
-    fark = rapor_farki(paragraflar, data["kanit"])
-    require(not fark, fark)
+    _rapor_yuzdesi(paragraflar, claims, data["kanit"])
     result = dict(tur=kind, kusur=[k for k in CHECKS if audit[k].strip() != "OK"], araclar=summary)
     if "adaylar" in initial:
         selection = candidates(kind, read(d / "araclar.json"), initial["adaylar"]["alanlar"])

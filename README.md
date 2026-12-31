@@ -12,7 +12,7 @@
   <a href="LICENSE">MIT</a>
 </p>
 
-**UDRTYai v4.4**, Codex ve Claude ile çalışan açık kaynaklı bir araştırma ve proje inceleme aracıdır. Kaynakları karşılaştırır, çelişkileri gösterir ve doğrulayamadığı noktaları açıklar.
+**UDRTYai v4.9**, Codex ve Claude ile çalışan açık kaynaklı bir araştırma ve proje inceleme aracıdır. Kaynakları karşılaştırır, çelişkileri gösterir ve doğrulayamadığı noktaları açıklar.
 
 ## Codex veya Claude Code ile başla
 

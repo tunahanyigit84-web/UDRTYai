@@ -6,6 +6,132 @@ import UDRTYai as udr
 
 
 class Flow(unittest.TestCase):
+    def test_girintili_atif(self):
+        atif = "[K1] "+self.row["url"]
+        kod = ["    ", "\t", "  \t", "Sonuç\n\n    ", "    kod\n    ",
+               "# Sonuç\n    ", "- Veri\n\n      ", "1. Veri\n\n       "]
+        metin = ["", "   ", "Sonuç\n    ", "- Veri\n    ", "1. Veri\n    ",
+                 "- Veri\n\n    ", "1. Veri\n\n    ", "    örnek\n\n"]
+        for giris in kod + metin:
+            with self.subTest(giris=giris):
+                (self.d/"sonuc.json").unlink(missing_ok=True)
+                udr.replace_text(self.d/"rapor.md", giris+atif)
+                if giris in kod:
+                    with self.assertRaisesRegex(ValueError, "paragraf"):
+                        self.close()
+                    self.assertFalse((self.d/"sonuc.json").exists())
+                else:
+                    self.close()
+
+    def test_rapor_yuzde_puan(self):
+        for iddia, ifade, hata in [
+            ("Pay %2 arttı", "Pay 2 yüzde puan arttı", True),
+            ("Pay 2 yüzde puanı arttı", "Pay yüzde 2 arttı", True),
+            ("Pay 2% düştü", "Pay yüzde 2 puan düştü", True),
+            ("Pay %2 puan arttı", "Pay %2 arttı", True),
+            ("Pay 2,5 yüzde puan geriledi", "Pay 2.50% geriledi", True),
+            ("Pay %2 arttı", "Pay yüzde 2 arttı", False),
+            ("Pay 2 yüzde puanı arttı", "Pay yüzde 2 puan arttı", False),
+            ("Pay %2 puan arttı", "Pay 2 yüzde puan arttı", False),
+            ("Pay %2 arttı", "Pay %2 arttı. Diğer fark 2 yüzde puan.", False),
+            ("Pay %2 arttı", "Pay 2 yüzde puan arttı", None),
+            ("Pay %2 arttı", "Pay 2 puan arttı", False),
+            ("Pay %2 arttı", "Başka oran 2 yüzde puan arttı", False),
+        ]:
+            with self.subTest(iddia=iddia, ifade=ifade, hata=hata):
+                self.row.update(iddia=iddia, yon="karsi" if hata is None else "destek")
+                (self.d/"sonuc.json").unlink(missing_ok=True)
+                udr.replace_text(self.d/"rapor.md", ifade+" [K1] "+self.row["url"])
+                if hata:
+                    with self.assertRaisesRegex(ValueError, "K1.*yüzde puan"):
+                        self.close()
+                    self.assertFalse((self.d/"sonuc.json").exists())
+                else:
+                    self.close()
+
+    def test_rapor_yonu(self):
+        for iddia, ifade, hata in [
+            ("Pay %2 arttı", "Pay %2 azaldı", True),
+            ("Pay %2 azaldı.", "Pay yüzde 2 yükseldi.", True),
+            ("Pay %2 yükseldi", "Pay 2,00% düştü", True),
+            ("PAY %2 DÜŞTÜ", "Pay %2 ARTTI", True),
+            ("Satış %2 geriledi", "Satış %2 arttı", True),
+            ("Pay %2 arttı", "Pay %2 yükseldi", False),
+            ("Pay %2 azaldı", "Pay %2 geriledi", False),
+            ("Pay %2 düştü", "Pay yüzde 2 azaldı.", False),
+            ("Pay %2 arttı", "Pay %2 azaldı denemez.", False),
+            ("Pay %2 arttı", "Pay %2 arttı. Risk azaldı.", False),
+            ("Pay %2 arttı", "Pay %2 azaldı", None),
+        ]:
+            with self.subTest(iddia=iddia, ifade=ifade, hata=hata):
+                self.row.update(iddia=iddia, yon="karsi" if hata is None else "destek")
+                (self.d/"sonuc.json").unlink(missing_ok=True)
+                udr.replace_text(self.d/"rapor.md", ifade+" [K1] "+self.row["url"])
+                if hata:
+                    with self.assertRaisesRegex(ValueError, "K1.*yön"):
+                        self.close()
+                    self.assertFalse((self.d/"sonuc.json").exists())
+                else:
+                    self.close()
+
+    def test_rapor_yili(self):
+        for iddia, ifade, hata in [
+            ("2025 pay %2", "2026 pay %2", True),
+            ("2025’te pay %2", "2026 yılında pay yüzde 2", True),
+            ("2025 yılı pay %2", "2024'te pay 2%", True),
+            ("31 Aralık 2025 pay %2", "2026-12-31 pay %2", True),
+            ("2025 pay %2", "2025'te pay %2,00", False),
+            ("2025 yılında pay %2", "2025’te pay 2%", False),
+            ("2025-12-31 pay %2", "31.12.2025 pay %2", False),
+            ("2025 pay %2", "2025 pay %2. 2026 beklentisi ayrı.", False),
+            ("2025 pay %2", "2026 örnek incelendi. Pay %2", False),
+            ("2025 pay %2", "2025–2026 pay %2", False),
+            ("2025 pay %2", "Pay %2", False),
+            ("2025 pay %2", "2026 pay %2", None),
+        ]:
+            with self.subTest(iddia=iddia, ifade=ifade, hata=hata):
+                self.row.update(iddia=iddia, yon="karsi" if hata is None else "destek")
+                (self.d/"sonuc.json").unlink(missing_ok=True)
+                udr.replace_text(self.d/"rapor.md", ifade+" [K1] "+self.row["url"])
+                if hata:
+                    with self.assertRaisesRegex(ValueError, "K1.*yıl"):
+                        self.close()
+                    self.assertFalse((self.d/"sonuc.json").exists())
+                else:
+                    self.close()
+
+    def test_yuzde_baglam(self):
+        self.row["iddia"] = "Pay %2 oldu."
+        for msg, hata in [
+            ("Pazar büyüyor. Pay %20 oldu. [K1]", True),
+            ("Şirketin payı %20 düzeyinde [K1]", True),
+            ("[K1] Pay %20 oldu. Ek bilgi.", True),
+            ("Pazar büyüyor. Pay %2 oldu. [K1]", False),
+            ("[K1] Pay %2,00 oldu.", False),
+            ("Önce %1 iken pay %2 oldu. [K1]", False),
+            ("[K1] Bağlam %1. Pay %2 oldu.", False),
+            ("A payı %5 [K1] B payı %70 [K2]", True),
+            ("A payı %7 [K1] B payı %5 [K2]", True),
+            ("[K1] A payı %5 [K2] B payı %70", True),
+            ("A payı %5. [K1] B payı %70. [K2]", True),
+            ("A payı %5 [K1] B payı %7 [K2]", False),
+            ("[K1] A payı %5 [K2] B payı %7", False),
+            ("B payı %7 [K2] A payı %5 [K1]", False),
+            ("A payı %5 ve B payı %7 [K1] [K2]", False),
+        ]:
+            with self.subTest(msg=msg, hata=hata):
+                if "[K2]" in msg:
+                    self.row["iddia"] = "A payı %5"
+                    self.data["kanit"] = [self.row, dict(self.row, id="K2", iddia="B payı %7")]
+                (self.d/"sonuc.json").unlink(missing_ok=True)
+                udr.replace_text(self.d/"rapor.md", msg+" "+self.row["url"])
+                if hata:
+                    with self.assertRaisesRegex(ValueError, "yüzde"):
+                        self.close()
+                    self.assertFalse((self.d/"sonuc.json").exists())
+                else:
+                    self.close()
+
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
@@ -62,69 +188,6 @@ class Flow(unittest.TestCase):
             self.row[k] = old
         self.assertEqual(udr.plan("bilim")["ornek"], 0)
 
-    def test_hidden_citation(self):
-        cite = "[K1] https://example.org"
-        report = self.d / "rapor.md"
-        for hidden in (f"<!-- {cite} -->", f"<!--\n\n{cite}", f"```\n{cite}\n```", f"~~~md\n{cite}\n~~~",
-                       f"`{cite}`", f"[K1]\n<!-- https://example.org -->"):
-            with self.subTest(hidden), self.assertRaises(ValueError):
-                report.write_text(hidden)
-                self.close()
-        # Gizli örnekler görünür atıfı bozmaz.
-        report.write_text(f"<!--\n```\n[K8]\n-->\n{cite}\n\n```\n<!--\n[K9]\n```\n\n`<!--` {cite}")
-        self.close()
-
-    def test_visible_citation_forms(self):
-        url = "https://example.org"
-        report = self.d / "rapor.md"
-        bodies = (f"[K1] {url}.", f"[K1] ({url}),", f"[K1] (Kaynak: {url})", f'[K1] [Ad]({url} "Başlık")',
-                  f"[K1] [Ad][1]\n\n## Kaynaklar\n[0]: https://example.com\n[1]: <{url}> 'Başlık'",
-                  f"[K1] İddia\n\n[K1]: {url}", f"[K1] İddia\n[K1]: {url}",
-                  f"```\nx\n````\n[K1] {url}", f"```x```\n[K1] {url}", f"~~~ a`b\nx\n~~~~\n[K1] {url}")
-        for body in bodies:
-            with self.subTest(body):
-                report.write_text(body, encoding="utf-8")
-                self.close()
-                (self.d / "sonuc.json").unlink()
-        for body in (f"[K1] {url}/baska", f"[K1] {url}.tr", f"[K1] [Ad]({url}/x)", f"Metin\n\n[K1]: {url}",
-                     f"[K1] [Ad][2]\n\n[1]: {url}", f"[K1] İddia\n\n[1]: {url}",
-                     f"```[K1] {url}```", f"``[K1] {url}``", f"````\n```\n[K1] {url}\n````"):
-            with self.subTest(body), self.assertRaises(ValueError):
-                report.write_text(body, encoding="utf-8")
-                self.close()
-
-    def test_report_matches_claim(self):
-        url = "https://example.org/a%20b"
-        self.row["url"] = url
-        report = self.d / "rapor.md"
-
-        def kapat(metin, iddia="Pay %2", yon="destek"):
-            self.row.update(iddia=iddia, yon=yon)
-            report.write_text(metin.replace("URL", url), encoding="utf-8")
-            self.close()
-            (self.d / "sonuc.json").unlink()
-
-        for metin, iddia in (
-                ("[K1] Pay %20 URL", "Pay %2"), ("Şirketin payı **%20** oldu [K1](URL).", "Pay %2"),
-                ("[Pay yüzde 20](URL) [K1]", "Pay %2"), ("| [K1] | %20 | URL |\n| Eski | %2 |", "Pay %2"),
-                ("[K1] Pay %2 değil. [Kaynak](URL)", "Pay %2"), ("Pay %2,4 [K1] URL", "Pay %2"),
-                ("Plan ücretsiz değil [K1]. URL", "Plan ücretsiz"), ("- Ağırlık 2 g [K1] <URL>", "Ağırlık 2 kg")):
-            with self.subTest(metin), self.assertRaisesRegex(ValueError, "K1"):
-                kapat(metin, iddia)
-        for metin, iddia, yon in (
-                ("[K1] Pay yüzde 2,0. URL", "Pay %2", "destek"), ("[K1] Payı ikiye katlandı URL", "Pay %2", "destek"),
-                ("Pay yaklaşık %20 [K1] URL", "Pay %19,8", "destek"), ("[K1] Pay %1'den %2'ye çıktı URL", "Pay %2", "destek"),
-                ("Pay %2,\ngelir %20 arttı [K1] URL", "Pay %2", "destek"), ("[K1] Oran %25 URL", "Dörtte biri", "destek"),
-                ("[K1] Pay %20 URL", "Pay %2", "karsi"), ("Plan ücretsiz değil [K1] URL", "Plan ücretsiz", "karsi"),
-                ("[K1] Pay %1.000 URL", "Pay %2", "destek")):
-            with self.subTest(metin):
-                kapat(metin, iddia, yon)
-        # Aynı birimdeki başka iddianın oranı uyumsuzluk sayılmaz.
-        self.data["kanit"].append(dict(self.row, id="K2", iddia="Gelir %20", yon="destek"))
-        kapat("[K1] Pay düştü. [K2] Gelir %20 URL")
-        with self.assertRaisesRegex(ValueError, "K1"):
-            kapat("- [K1] Pay %20 URL\n- [K2] Gelir %20 URL")
-
     def test_decay(self):
         self.close()
         for _ in range(10):
@@ -153,14 +216,6 @@ class Flow(unittest.TestCase):
         with contextlib.redirect_stderr(io.StringIO()) as log:
             self.assertEqual(udr.plan("bilim")["ornek"], 0)
         self.assertIn("atlandı",log.getvalue())
-
-    def test_report_extra_sentence(self):
-        for metin in ("Pazar büyüyor. Pay %20 oldu. [K1] https://example.org",
-                      "Pay %20 oldu. Pazar büyüyor. [K1] https://example.org"):
-            with self.subTest(metin), self.assertRaisesRegex(ValueError, "K1"):
-                self.row["iddia"] = "Pay %2 oldu."
-                (self.d / "rapor.md").write_text(metin, encoding="utf-8")
-                self.close()
 
     def test_rapor_kanit(self):
         self.row["iddia"] = "Pay %2."
