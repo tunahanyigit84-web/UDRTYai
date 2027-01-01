@@ -3,9 +3,20 @@ name: udr
 description: "Ultra Deep Research TY ai. Use when someone invokes /udr or begins a request with UDR to analyze or develop any existing or new project, research a question, design a deliverable or verify a claim. Do not activate for unrelated requests or mentions in quotations."
 ---
 
-# Ultra Deep Research TY ai · v5.3
+# Ultra Deep Research TY ai · v6.6
 
 For every invocation, check the current source again. If the user has explicitly configured a private UDR launcher, refresh and verify the release through that launcher before using it. Never assume access to a private account or silently use a stale snapshot if verification fails. Otherwise report only this installed copy's version. For “UDR sürüm” or “UDR surum”, report the version, source and verification status without starting a report. For “UDR” alone, ask for the research question.
+
+## Mandatory MCP and Skill scan
+
+For every substantive UDR or /udr request, including short tasks and existing projects, do this before work without waiting for a reminder. Bare UDR asks for the topic. Version and control requests retain their special behavior and never open a research record.
+
+1. Split the task into subquestions. Enumerate all available MCP tools and skills afresh, through every accessible page. Match names and descriptions to every subquestion, including tools outside predefined profiles. Read applicable skill instructions. Search authorized catalogs for related new candidates using generic terms only. Never send private context. If a capability is missing, check official registries and publishers. Report unavailable catalogs, partial lists and permission limits honestly.
+2. Compare safe, authorized alternatives per subtask on the same non-sensitive known example. Assess correctness, coverage, freshness, reliability and repeatability. Actually call the best suitable tools and apply relevant skills. Combine all independent contributions. Record why others were skipped, blocked or failed. Never claim an unmeasured winner. Discovery grants no installation, connection, spending or sharing permission.
+3. When using the Python CLI, supply both --oturum and --kapsam to start. Include independent selections in scope and pass one --pilot file per comparable group. Stop if any pilot marks a selected tool as unauthorized or unsafe, even when another pilot recommends it. Resolve the conflict before starting. Append events in order. After a successful use, any later failure requires a successful retry of the same tool at the same stage or an explicit blocker. Preserve earlier contributions. Use real observations only. The CLI validates records, it cannot call host tools. Without Python, perform the same checks in the session. If no suitable tool is available, document the gap and use authorized alternatives.
+4. Before delivery check actual actions against the selection. Include one short note on MCP tools and skills used, why, and any gaps. Listing a tool is not use. Never mark an incomplete scan as fully verified.
+
+## Execution
 
 Start with the user's question, ignoring the leading command. Default to Turkish for a Turkish request. Otherwise follow the user's language. Use the language of the original evidence when searching.
 

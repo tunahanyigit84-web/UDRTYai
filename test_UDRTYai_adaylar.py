@@ -172,6 +172,30 @@ class Kapsam(unittest.TestCase):
         self.assertIn("skill/oturum", summary["sinirli"])
         self.assertIn("3 seçildi, 3 kullanıldı", (self.d/"araclar.txt").read_text(encoding="utf8"))
 
+    def test_access_lost_after_use(self):
+        for kind, name in (("mcp", self.fetch), ("skill", self.drive)):
+            self.use(kind, name)
+            self.use(kind, name, "hata")
+            self.use(kind, name, "denendi")
+            self.use(kind, name, "kullanildi", "analiz")
+        self.rejected()
+        self.data["engeller"] = [dict(tur="skill", ad=self.drive, neden="erisilemedi")]
+        self.rejected()
+        self.use("mcp", self.fetch)
+        result = self.close()["kapsam"]
+        self.assertEqual(result["kullanilan"], 3)
+        self.assertEqual(result["engeller"], self.data["engeller"])
+
+    def test_retry_only_clears_its_own_stage(self):
+        self.use("mcp", self.fetch)
+        self.use("skill", self.drive)
+        self.use("skill", self.drive, "hata", "kaynak")
+        self.use("skill", self.drive, "hata", "analiz")
+        self.use("skill", self.drive, "kullanildi", "kaynak")
+        self.rejected()
+        self.use("skill", self.drive, "kullanildi", "analiz")
+        self.assertEqual(self.close()["kapsam"]["engeller"], [])
+
     def test_justified_failure_is_not_success(self):
         self.data["engeller"] = [dict(tur="skill", ad=self.drive, neden="izin"),
                                  dict(tur="mcp", ad=self.fetch, neden="hata")]
@@ -430,6 +454,20 @@ class Pilot(unittest.TestCase):
         self.first = dict(tur="mcp", ad=WEB, izinli=True, guvenli=True,
                           ornekler={"T1":"dogru","T2":"dogru","T3":"dogru"})
         self.second = dict(self.first, ad=SCI, ornekler={"T1":"dogru","T2":"eksik","T3":"dogru"})
+
+    def test_pilot_block_overrides_explicit_scope_and_other_trials(self):
+        empty = dict(mcp=[], skill=[])
+        for kind, name in (("mcp", WEB), ("skill", "pdf")):
+            allowed = dict(self.first, tur=kind, ad=name)
+            for flag in ("izinli", "guvenli"):
+                denied = dict(allowed, ornekler={}, **{flag:False})
+                mixed = [denied, self.second]
+                for scope, pilots in (({**empty, kind:[name]}, [mixed]),
+                                      (empty, [[allowed], mixed]), (empty, [mixed, [allowed]])):
+                    with self.assertRaisesRegex(ValueError, "pilot çelişiyor"):
+                        udr.research_scope(self.s, scope, pilots)
+                self.assertEqual(udr.research_scope(self.s, empty, [mixed]),
+                                 dict(mcp=[SCI], skill=[]))
 
     def test_pilot_order_and_ties(self):
         for order in ([self.first,self.second], [self.second,self.first]):
@@ -872,3 +910,49 @@ class DuyuruTarihleri(unittest.TestCase):
                       b.replace("duyuruda", "tahminde"), b.replace("yazıyor", "yazmıyor"),
                       b+" Başka tarih 22 Temmuz 2027."):
             self.assertIsNone(udr.duyuru_tarihi_farki(a,satir))
+
+class MandatoryScan(unittest.TestCase):
+    def test_cli_tarama(self):
+        import json, subprocess, sys
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            def run(*args):
+                return subprocess.run([sys.executable, "-B", str(Path(udr.__file__).resolve()),
+                                       "start", "genel", *args], cwd=root, capture_output=True)
+            def write(name, obj):
+                (root/name).write_text(json.dumps(obj), encoding="utf8")
+            scope = {"mcp": [], "skill": ["analiz"]}
+            session = dict(zaman="2026-01-01T00:00:00Z", kullanim=[], tarama=[
+                udr.scan_row("mcp","oturum",["a","b"]),
+                udr.scan_row("skill","oturum",["analiz"])])
+            write("s.json",session)
+            write("k.json",scope)
+            args = ["--oturum","s.json","--kapsam","k.json"]
+            for part in ([],args[:2],args[2:]):
+                self.assertNotEqual(run(*part).returncode, 0)
+            self.assertFalse((root/"runs").exists())
+            write("p.json",[dict(tur="mcp", ad=n, izinli=True, guvenli=True,
+                                 ornekler={"T1":v}) for n,v in [("a","eksik"),("b","dogru")]])
+            result = run(*args,"--pilot","p.json")
+            self.assertEqual(result.returncode, 0, result.stderr)
+            d = next((root/"runs").iterdir())
+            plan = udr.read(d/"plan.json")
+            self.assertEqual(plan["ilgili"], {"mcp":["b"], "skill":["analiz"]})
+            self.assertTrue(plan["ikinci_okuma_gerekli"])
+            with patch.object(udr,"ROOT",root/"runs"):
+                with self.assertRaisesRegex(ValueError, "eksik"):
+                    udr.export_scan(d,session,closing=True)
+                session["kullanim"] = [dict(tur=k,ad=n,asama="analiz",durum="kullanildi")
+                                        for k,n in [("mcp","b"),("skill","analiz")]]
+                self.assertEqual(udr.export_scan(d,session,closing=True)["kapsam"]["kullanilan"],2)
+
+    def test_eksik_tarama(self):
+        with self.assertRaisesRegex(ValueError, "oturum"):
+            udr.research_scope(None, {"mcp":[],"skill":[]}, [])
+        s = dict(zaman="2026-01-01T00:00:00Z", kullanim=[],
+                 tarama=[udr.scan_row("mcp","oturum",[],True)])
+        with self.assertRaisesRegex(ValueError, "zorunlu"):
+            udr.research_scope(s, {"mcp":[],"skill":[]}, [])
+        s["tarama"].append(udr.scan_row("skill","oturum",[],True))
+        with self.assertRaisesRegex(ValueError, "doğrulanmamış"):
+            udr.research_scope(s, {"mcp":["hayali"],"skill":[]}, [])

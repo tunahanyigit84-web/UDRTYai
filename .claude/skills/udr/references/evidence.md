@@ -74,3 +74,15 @@ Use each field name once per object. If a claim or its direction appears twice i
 ## Hidden citations
 
 Keep the citation ID and URL visible in the same paragraph. The Python checker excludes elements with the HTML hidden attribute and their contents. Inspect the final rendering separately for CSS, scripts and malformed HTML.
+
+## Percentages in links
+
+Compare a single supported percentage against the visible Markdown link label. Ignore numbers in the destination and title. Check multiple percentages or nested labels manually.
+
+Check polarity as well as the number. “Pay %2” and “Pay %2 değil” contradict each other. Review questions and statements with multiple percentages manually.
+
+For simple HTML anchors, match the single HTTP(S) href to the source. Compare percentages in visible text only. Check nested markup and CSS visibility manually.
+
+### Raporda ölçü kontrolü
+
+Tek ölçü içeren aynı ifadede destek iddiası ile raporu ortak birime çevirerek karşılaştır. 2 kg için 2000 g eşdeğerdir. 2 g veya 2 km yazılırsa kapanışı durdur. Otomatik kontrol mg, g, kg, mm, cm, m ve km simgelerini tanır. Birden çok ölçüde her değeri kendi etiketiyle eşleştir. Örneğin “A 2 kg, B 3 kg” ile “B 3000 g ve A 2 kg” eşdeğerdir. Alanları virgül, noktalı virgül veya “ve” ile ayır. Her iki metinde de aynı benzersiz etiketleri kullan. Etiketler harflerden oluşan bir veya daha fazla sözcük içerebilir. “Net ağırlık” ve “Brüt ağırlık” ayrı değerlendirilir. Tek veya çoklu ölçülerde önce adları birebir karşılaştır. Tek ölçüde tek harfli değişkenleri (A ve a gibi) ayrı tut. Eşleşmezse yalnızca etiketleri Türkçe harf kurallarıyla küçük harfe çevir ve adlar benzersiz kalıyorsa tekrar karşılaştır. Birim simgelerini değiştirme. Nokta ve virgül birlikteyse tam üçlü gruplardan sonraki son ayraç ondalık kısmı başlatır. Örneğin 1.250,5 g ve 1,250.5 g aynı 1250,5 g değerini gösterir. Üçlü basamak gruplarında normal, bölünmez ve dar bölünmez boşlukları denetle. 1 250,5 g ve 1 250.5 g aynı değerdir. Eksik, tekrarlı veya farklı etiketleri ve belirsiz ayraçları ayrıca incele.

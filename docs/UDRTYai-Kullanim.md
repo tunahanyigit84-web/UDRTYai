@@ -2,13 +2,22 @@
 
 En kolay kullanım Claude becerisidir. Bu sayfa ayrıca kayıt tutmak ve denetlemek isteyenler içindir. Python programının yaptığı işlemler yereldir. İnternetten kaynakları sen veya yetkili asistan toplarsınız. Python kodu kendi başına model çağırmaz, hesap açmaz ve MCP kurmaz.
 
+## Zorunlu MCP ve Skill taraması
+
+İlk bağımsız sözcüğü UDR olan her araştırma ve proje isteğinde, büyük küçük harf ayırmadan, esas işe başlamadan önce bu taramayı kendin yürüt. Claude Code’da /udr için de aynı kural geçerli. Önceki oturumun listesini kullanma. Yalnız UDR için konuyu sor. Sürüm ve kontrol komutlarını kendi kurallarına göre işle, araştırma başlatma.
+
+1. İşi alt sorulara ayır. Oturumda erişilebilen tüm MCP araçlarını ve becerileri son sayfaya kadar listele. Ad ve açıklamaları her alt soruyla eşleştir. İlgili becerilerin talimatını oku. İzinli kataloglarda konuya uygun yeni adayları genel terimlerle ara. Özel veri gönderme. Liste eksikse veya katalog kapalıysa bunu belirt.
+2. Aynı işi yapan güvenli ve izinli adayları aynı hassas olmayan, cevabı bilinen örnekle karşılaştır. Doğruluk, kapsam, güncellik, güvenilirlik ve tekrar başarısına göre görev başına en iyi olanları gerçekten kullan. Farklı kanıt veya denetim sağlayanların tümünü uygula. Kullanılmayan, başarısız ve erişilemeyenleri nedenleriyle ayır. Ölçüm yoksa üstünlük iddia etme. Bu kural kurulum veya ek izin vermez.
+3. İlgili araç yoksa resmî katalog ve yayıncı belgelerinde alternatif ara. Katalog, web veya oturum erişimi yoksa sınırlamayı açıkça kaydet. Yetkili alternatiflerle devam et. Görünmeyen aracı yok sayma. Hiçbir uygun aday bulunamıyorsa eksik yeteneği belirt.
+4. Python ile yeni kayıt açarken iki türü de içeren --oturum ve --kapsam dosyaları zorunlu. Bağımsız katkıları kapsama koy. Karşılaştırılabilir grupların her biri için ayrı --pilot DOSYA geçir. Program ölçülen kazananları kapsama ekler. Pilotun kazananı yoksa eksikliği kaydet. Sonuçta tek kısa satırda kullanılan MCP ve becerileri, gerekçeyi ve varsa sınırı belirt. Salt keşif kullanım değildir. Kısa işlerde de tara, açıklamayı kısa tut. Zorunlu adım doğrulanamıyorsa tam başarı bildirme.
+
 ## İlk deneme
 
-Depo kökünde çalıştır.
+Önce aşağıdaki oturum.json ve secim.json dosyalarını gerçek taramayla hazırla. Depo kökünde çalıştır.
 
 ```sh
 python3 -B UDRTYai.py plan genel
-python3 -B UDRTYai.py start genel
+python3 -B UDRTYai.py start genel --oturum oturum.json --kapsam secim.json
 ```
 
 İlk komut tamamlanmış yerel kayıtları inceler. İkincisi `runs/` altında yeni çalışma başlatır ve dizin yolunu yazdırır. Araştırma türleri `genel`, `bilim`, `teknoloji` ve `fiyat`. Tüm seçenekler için `python3 -B UDRTYai.py start --help` kullan.
@@ -41,15 +50,15 @@ Düz `finish` yapısal denetim yapar. Tarayıcı kullanılamıyorsa iki genişli
 Kapanışta `DIZIN` yerine programın verdiği çalışma yolunu kullan.
 
 ```sh
-python3 -B UDRTYai.py dokum DIZIN
-python3 -B UDRTYai.py finish DIZIN
+python3 -B UDRTYai.py dokum DIZIN --oturum son.json
+python3 -B UDRTYai.py finish DIZIN --oturum son.json
 ```
 
 Başarılı kapanışta `sonuc.json` oluşur. Kapanan kayıtların üzerine yazılmaz. Ham raporlar `runs/` altındadır. Bu dizin Git takibinin dışında tutulur.
 
 ## Kapsam ve ikinci okuma
 
-Yetkili bir araç kataloğu varsa aşağıdaki biçimlerde güncel verilerle iki JSON dosyası hazırla. Örnekler yalnızca biçimi gösterir. Gerçek tarama zamanını ve durumunu kullan.
+Aşağıdaki biçimlerde güncel verilerle iki JSON dosyası hazırla. Örnekler yalnızca biçimi gösterir. Gerçek tarama zamanını ve durumunu kullan.
 
 `oturum.json`
 
@@ -121,3 +130,7 @@ Bir nesnede her alan adını yalnız bir kez kullan. Örneğin aynı kanıtta ik
 ## Gizli HTML atıfları
 
 Atıf numarası ve bağlantı aynı görünür paragrafta yer almalı. Python denetimi HTML `hidden` niteliğini taşıyan öğeleri ve içeriklerini atıf eşleştirmesinden çıkarır. Kapanmayan bir gizli öğe devamındaki metni de gizleyebilir. CSS, betikler ve tarayıcının bozuk HTML yorumunu son önizlemede ayrıca kontrol et.
+
+## Bağlantı metnindeki yüzdeler
+
+Tek oranlı destek iddiasını kontrol ederken Markdown bağlantısının görünen metnindeki oranı da karşılaştır. Hedef adresindeki veya bağlantı başlığındaki sayıları kullanma. Birden fazla oran veya iç içe etiket varsa özgün cümleyi ayrıca denetle.

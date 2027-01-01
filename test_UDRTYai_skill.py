@@ -18,6 +18,18 @@ class PortableSkill(unittest.TestCase):
             self.assertIn("TY ai · v" + SURUM, z.read("udr/SKILL.md").decode())
             self.assertIn("Görsel ve grafiği ayrı", z.read("udr/references/evidence.md").decode())
 
+    def test_mandatory_scan_in_both_launchers(self):
+        for name in ("CLAUDE.md","AGENTS.md"):
+            launch = (ROOT/name).read_text(encoding="utf8")
+            self.assertIn("mandatory MCP and Skill scan", launch)
+            self.assertIn(".claude/skills/udr/SKILL.md", launch)
+        with ZipFile(OUTPUT) as z:
+            body = z.read("udr/SKILL.md").decode()
+            for token in ("Mandatory MCP and Skill scan", "every accessible page",
+                          "Search authorized catalogs", "Actually call", "--pilot",
+                          "unavailable catalogs", "UDR sürüm", "UDR kontrol"):
+                self.assertIn(token, body)
+
     def test_install_tree(self):
         with ZipFile(OUTPUT) as z:
             self.assertIsNone(z.testzip())

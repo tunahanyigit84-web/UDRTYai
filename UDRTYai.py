@@ -15,7 +15,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from urllib.parse import parse_qsl, urlsplit
 
-SURUM = "5.3"
+SURUM = "6.6"
 ROOT = Path("runs")
 TYPES = ("genel", "bilim", "teknoloji", "fiyat")
 CHECKS = {
@@ -380,8 +380,18 @@ def selected_tools(selection, log):
 def check_coverage(initial, data, log):
     """İlgili olduğu belirlenen araçlar kapanışta sessizce düşmesin."""
     planned = selected_tools(initial, log) | selected_tools(data["ek_ilgili"], log)
-    used = {(e["tur"], e["ad"]) for e in log["kullanim"] if e["durum"] == "kullanildi"}
-    failed = {(e["tur"], e["ad"]) for e in log["kullanim"] if e["durum"] == "hata"}
+    used, failed, pending = set(), set(), set()
+    for event in log["kullanim"]:
+        key = event["tur"], event["ad"]
+        step = key, event["asama"]
+        if event["durum"] == "kullanildi":
+            used.add(key)
+            pending.discard(step)
+        elif event["durum"] == "hata":
+            failed.add(key)
+            if key in used:
+                pending.add(step)
+    interrupted = {key for key, stage in pending}
     require(used <= live_tools(log), "Katalog veya proje kaydı tek başına gerçek kullanım göstermez")
     blocked = set()
     require(isinstance(data["engeller"], list) and isinstance(data["eksikler"], list),
@@ -390,11 +400,11 @@ def check_coverage(initial, data, log):
         require(isinstance(item, dict) and set(item) == {"tur","ad","neden"}
                 and all(map(filled, item.values())), "Engel biçimi hatalı")
         key = item["tur"], item["ad"]
-        require(key in planned and key not in used and key not in blocked, "Engel kapsamla tutarsız")
+        require(key in planned and (key not in used or key in interrupted) and key not in blocked, "Engel kapsamla tutarsız")
         require(item["neden"] in ("izin","maliyet","guvenlik","gizlilik","erisilemedi","uyumsuz")
                 or (item["neden"] == "hata" and key in failed), "Engel nedeni doğrulanamadı")
         blocked.add(key)
-    missing = sorted(planned - used - blocked)
+    missing = sorted(planned - (used - interrupted) - blocked)
     require(not missing, "Kullanımı veya engel kaydı eksik: " + ", ".join(n for _, n in missing))
     require(planned & used or data["eksikler"], "Kapsam boşsa eksik yeteneğin araştırmasını kaydet")
     for gap in data["eksikler"]:
@@ -462,7 +472,11 @@ _TARIH = re.compile(r"(?<!\w)(?:(\d{4})-(\d\d)-(\d\d)|(\d{1,2})[. ](\d{1,2}|"
 _BIRIM = {"mg": ("kütle", 1), "g": ("kütle", 1000), "kg": ("kütle", 1000000),
           "mm": ("uzunluk", 1), "cm": ("uzunluk", 10), "m": ("uzunluk", 1000),
           "km": ("uzunluk", 1000000)}
-_OLCU = re.compile(r"(?<![\w.,])(\d{1,12}(?:,\d{1,9})?)\s*(mg|kg|g|mm|cm|km|m)\b(?!\s*[\^/])")
+# İki ayraç birlikteyse yalnız tam üçlü grupları kabul et.
+_OLCU_SAYI = (r"\d{1,3}(?:\.\d{3}){1,3},\d{1,9}|\d{1,3}(?:,\d{3}){1,3}\.\d{1,9}"
+              r"|\d{1,3}(?:[ \u00a0\u202f]\d{3}){1,3}(?:[.,]\d{1,9})?"
+              r"|\d{1,12}(?:,\d{1,9})?")
+_OLCU = re.compile(rf"(?<![\w.,])({_OLCU_SAYI})\s*(mg|kg|g|mm|cm|km|m)\b(?!\s*[\^/])")
 _ORAN_SAYI = r"[0-9]{1,12}(?:[.,][0-9]{1,9})?"
 _YUZDE = re.compile(rf"(?<![\w.,%])(?:(?:%\s*|yüzde\s+)({_ORAN_SAYI})|({_ORAN_SAYI})\s*%)"
                     r"(?![\w%]|[.,]\d)")
@@ -492,7 +506,13 @@ def _tarih(m):
 
 def _olcu(m):
     tur, katsayi = _BIRIM[m[2]]
-    sayi, _, kesir = m[1].partition(",")
+    deger = "".join(m[1].split())
+    if "." in deger:
+        if deger.rfind(".") > deger.rfind(","):
+            deger = deger.replace(",", "").replace(".", ",")
+        else:
+            deger = deger.replace(".", "")
+    sayi, _, kesir = deger.partition(",")
     # Ondalık virgülle girilen değerleri kayan nokta yuvarlaması olmadan karşılaştır.
     return tur, int(sayi + kesir.ljust(9, "0")) * katsayi
 
@@ -598,6 +618,42 @@ def duyuru_tarihi_farki(iddia, dayanak):
     return olay_tarihi_farki(_olay_metni(iddia), _olay_metni(dayanak))
 
 
+def _oran_olumsuzlugu(s):
+    """Yalnız açık oran cümlelerinde konu, değer ve olumsuzluğu ayır."""
+    s = " ".join(s.replace("İ", "i").replace("I", "ı").lower().split()).strip(" .:;|")
+    matches = list(_YUZDE.finditer(s))
+    if len(matches) != 1:
+        return None
+    match = matches[0]
+    konu = s[:match.start()].strip()
+    oran = _yuzde(match)
+    son = s[match.end():].strip()
+    if not konu or oran is None or son not in ("", "değil", "değildir"):
+        return None
+    return konu, oran, bool(son)
+
+
+def _oran_ters(a, b):
+    x, y = _oran_olumsuzlugu(a), _oran_olumsuzlugu(b)
+    return x and y and x[:2] == y[:2] and x[2] != y[2]
+
+
+def _etiketli_olculer(metin):
+    """Yalnız açık, benzersiz etiketleri eşleştir. Ondalık virgülü ayırma."""
+    sonuc = {}
+    for parca in re.split(r",(?!\d)|;|\s+(?i:ve)\s+", metin):
+        parca = parca.strip()
+        eslesme = list(_OLCU.finditer(parca))
+        if len(eslesme) != 1 or eslesme[0].end() != len(parca):
+            return {}
+        m = eslesme[0]
+        ad = parca[:m.start()].rstrip(" :")
+        if not ad or not all(sozcuk.isalpha() for sozcuk in ad.split()) or ad in sonuc:
+            return {}
+        sonuc[ad] = _olcu(m)
+    return sonuc
+
+
 def okuma_farki(iddia, dayanak):
     """Aynı kalıptaki farkları ve açıkça eşleştirilen olay tarihlerini denetle."""
     def kucuk(s):
@@ -610,6 +666,19 @@ def okuma_farki(iddia, dayanak):
         # Birim simgelerinde büyük/küçük harf anlamı değiştirebilir.
         a, b = metinler if kalip is _OLCU else map(kucuk, metinler)
         x, y = list(kalip.finditer(a)), list(kalip.finditer(b))
+        if kalip is _OLCU and len(x) == len(y) > 0:
+            ilk, ikinci = _etiketli_olculer(a), _etiketli_olculer(b)
+            if ilk and ikinci and ilk.keys() != ikinci.keys():
+                # Tek ölçüde A ve a farklı değişkenler olabilir.
+                if len(x) == 1 and len(next(iter(ilk))) == 1:
+                    continue
+                # Birimlere dokunma. A ve a gibi çakışan adları birleştirme.
+                ilk = {kucuk(k): v for k, v in ilk.items()}
+                ikinci = {kucuk(k): v for k, v in ikinci.items()}
+                if len(ilk) != len(x) or len(ikinci) != len(y):
+                    continue
+            if ilk.keys() == ikinci.keys() and ilk != ikinci:
+                return ad
         if len(x) != 1 or len(y) != 1:
             continue
         x, y = x[0], y[0]
@@ -620,6 +689,8 @@ def okuma_farki(iddia, dayanak):
             continue
         if sol is not None and sag is not None and sol != sag:
             return ad
+    if _oran_ters(iddia, dayanak):
+        return "olumsuzluk"
     if duyuru_tarihi_farki(iddia, dayanak):
         return "olay tarihi"
     return None
@@ -986,6 +1057,24 @@ def hazirlik(d, session=None):
     return dict(inceleme=len(INCELEME), gerekli_medya=gerekli, teslimler=proje["inceleme"]["teslimler"])
 
 
+def research_scope(session, scope, trials):
+    """Require a real session declaration. Merge the best measured tools per task."""
+    require(session is not None, "MCP ve Skill taraması için --oturum gerekli")
+    log = inventory("secim", Path.cwd(), session)
+    selected_tools(scope, log)
+    chosen = {k: set(scope[k]) for k in KINDS}
+    blocked = set()
+    for trial in trials:
+        result = compare_pilot(trial, log)
+        blocked.update((row["tur"], row["ad"]) for row in trial
+                       if not (row["izinli"] and row["guvenli"]))
+        for kind in KINDS:
+            chosen[kind].update(result["onerilen"][kind])
+    require(not any(name in chosen[kind] for kind, name in blocked),
+            "Seçim ile pilot çelişiyor. İzinsiz veya güvensiz aracı kapsamdan çıkarın.")
+    return {k: sorted(names) for k, names in chosen.items()}
+
+
 def start(kind, session=None, areas=(), scope=None, deep=False, project=False):
     require(not deep or scope is not None, "Derin araştırma için --kapsam gerekli")
     data = plan(kind)
@@ -1043,7 +1132,7 @@ def current_scan(d, session):
             require(row and set(old["adlar"]) <= set(row["adlar"]), "Taranan adlar kayboldu")
             if old["kaynak"] == "oturum":
                 require(row == old, "İlk oturum listesi değişti")
-        require(all(e in new["kullanim"] for e in log["kullanim"]), "Kullanım kaydı kayboldu")
+        require(new["kullanim"][:len(log["kullanim"])] == log["kullanim"], "Kullanım geçmişi değişti")
         log = new
     return log
 
@@ -1156,12 +1245,49 @@ class _GizliHTML(HTMLParser):
         return "".join(parcalar) + self.metin[son:]
 
 
+class _HtmlAtiflari(_GizliHTML):
+    """Basit metin bağlantılarında yalnız görünür etiketi ve tek hedefi sakla."""
+    acik = None
+
+    def handle_starttag(self, tag, attrs):
+        self.acik = None
+        if tag == "a":
+            bas = self.konum()
+            son = bas + len(self.get_starttag_text())
+            self.araliklar.append((bas, son, " "))
+            hedef = [v for k, v in attrs if k == "href"]
+            if len(hedef) == 1 and re.fullmatch(r"https?://[^\s<>\[\]]+", hedef[0] or "", re.I):
+                self.acik = son, hedef[0]
+
+    handle_startendtag = handle_starttag
+
+    def handle_endtag(self, tag):
+        if tag == "a" and self.acik:
+            son, url = self.acik
+            bas = self.konum()
+            ad = self.metin[son:bas].strip()
+            if ad and "<" not in ad and "\n" not in ad:
+                self.araliklar.append((bas, self.metin.index(">", bas) + 1, f" <{url}> "))
+        self.acik = None
+
+    def ayikla(self):
+        self.feed(self.metin)
+        self.close()
+        out, pos = [], 0
+        for bas, son, yerine in self.araliklar:
+            out.extend((self.metin[pos:bas], yerine))
+            pos = son
+        return "".join(out) + self.metin[pos:]
+
+
 def _atif_paragraflari(rapor):
     """Görünür paragrafları, referans bağlantıları açılmış ve görünmeyen tanımları atılmış olarak ver."""
     adresler, paragraflar = {}, []
     metin = _girintili_kodu_ayikla(_gorunur_rapor(rapor))
     if "hidden" in metin.lower() and "<" in metin:
         metin = _GizliHTML(metin).ayikla()
+    if re.search(r"<a\s", metin, re.I):
+        metin = _HtmlAtiflari(metin).ayikla()
     for para in re.split(r"\n[ \t]*\n", metin):
         para = para.lstrip("\n")
         while m := _BAGLANTI_TANIMI.match(para):
@@ -1244,7 +1370,9 @@ def _rapor_yuzdesi(paragraflar, claims, kanit):
     for para in paragraflar:
         for birim in re.split(r"\n(?=[ \t]*(?:[-+*][ \t]|\d+[.)][ \t]|\|))", para):
             metin = re.sub(r"(\[K\d+\])\([^\n)]*\)", r"\1", birim)
-            metin = re.sub(r"\[[^\[\]\n]*\]\(https?://[^\n)]*\)", " ", metin)
+            # Bağlantı etiketi görünür, hedef ve başlık oran kanıtı değildir.
+            metin = re.sub(r"(!?)\[([^\[\]\n]*)\]\([ \t]*<?https?://[^\n)]*\)",
+                           lambda m: " " if m[1] else m[2], metin, flags=re.I)
             metin = re.sub(r"<?https?://\S+|[*_]|(?m:^[ \t]*[-+>] )", " ", metin)
             parca = re.split(r"\[(K\d+)\]", metin)
             ids, bolum = parca[1::2], parca[::2]
@@ -1263,6 +1391,8 @@ def _rapor_yuzdesi(paragraflar, claims, kanit):
             for key, alan in zip(ids, alanlar):
                 if key not in beklenen:
                     continue
+                if _OLCU.search(claims[key]) and okuma_farki(claims[key], alan) == "ölçü":
+                    raise ValueError(f"{key} için raporda ölçü farkı var, birimi doğrula")
                 if "puan" in claims[key].lower() or "puan" in alan.lower():
                     kaynak, rapor = _oran_birimi(claims[key]), _oran_birimi(alan)
                     if kaynak and rapor and kaynak[0] == rapor[0] and kaynak[1] != rapor[1]:
@@ -1274,6 +1404,9 @@ def _rapor_yuzdesi(paragraflar, claims, kanit):
                 if len(sag) == 1 and sag[0] is not None and sol != sag:
                     raise ValueError(f"{key} için raporda yüzde farkı var, bağlamı doğrula")
                 if sol == sag:
+                    ifade = re.sub(r"[.]\s+kaynak\s*$", ".", alan, flags=re.I)
+                    if _oran_ters(claims[key], ifade):
+                        raise ValueError(f"{key} için raporda yüzde ifadesinin olumsuzluğu uyuşmuyor")
                     a, b = _oran_donemi(claims[key]), _oran_donemi(alan)
                     if a and b and a[1] == b[1] and a[0] != b[0]:
                         raise ValueError(f"{key} için raporda yıl farkı var, dönemi doğrula")
@@ -1401,9 +1534,11 @@ if __name__ == "__main__":
         cmd = sub.add_parser(name)
         cmd.add_argument("kind", choices=TYPES)
         if name == "start":
-            cmd.add_argument("--oturum", type=Path)
-            cmd.add_argument("--kapsam", type=Path, help="Alt sorular için seçilen MCP ve Skill adları")
-            cmd.add_argument("--derin", action="store_true", help="Her kanıt için ikinci okuma denetimi")
+            cmd.add_argument("--oturum", type=Path, required=True)
+            cmd.add_argument("--kapsam", type=Path, required=True, help="Bağımsız katkı sunan araçlar")
+            cmd.add_argument("--pilot", type=Path, action="append", default=[],
+                             help="Her alt görev için ayrı ölçüm dosyası. En iyi sonuçlar kapsama eklenir")
+            cmd.add_argument("--derin", action="store_true", default=True, help="İkinci okuma varsayılan")
             cmd.add_argument("--alan", action="append", choices=AREAS, default=[])
     for name in ("finish", "dokum", "hazirlik"):
         cmd = sub.add_parser(name)
@@ -1420,8 +1555,7 @@ if __name__ == "__main__":
             else:
                 print("UDRTYai", verify_release(args.directory), "· sürüm ve dosyalar eşleşti")
         elif args.action == "start":
-            scope = read(args.kapsam) if args.kapsam else None
-            require(not args.kapsam or isinstance(scope, dict), "Kapsam biçimi hatalı")
+            scope = research_scope(session, read(args.kapsam), (read(p) for p in args.pilot))
             print(start(args.kind, session, args.alan, scope, args.derin, project=True))
         elif args.action == "pilot":
             log = inventory("pilot", Path.cwd(), session)

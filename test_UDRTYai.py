@@ -6,6 +6,198 @@ import UDRTYai as udr
 
 
 class Flow(unittest.TestCase):
+    def test_bosluklu_olculer(self):
+        self.row["iddia"] = "Kütle 1,2505 kg"
+        for deger, hata in [
+            ("1 250,5 kg", True), ("1\u202f250.6 g", True), ("1\u00a0250,6 g", True),
+            ("1 250,5 g", False), ("1\u202f250.5 g", False), ("1\u00a0250,5 g", False),
+        ]:
+            with self.subTest(deger=deger):
+                (self.d/"sonuc.json").unlink(missing_ok=True)
+                udr.replace_text(self.d/"rapor.md", f"Kütle {deger}. [K1] {self.row['url']}")
+                if hata:
+                    with self.assertRaisesRegex(ValueError, "ölçü"):
+                        self.close()
+                    self.assertFalse((self.d/"sonuc.json").exists())
+                else:
+                    self.close()
+        self.assertEqual(udr.okuma_farki("1 000 001 mg", "1 kg"), "ölçü")
+        self.assertIsNone(udr.okuma_farki("1 000 000 mg", "1 kg"))
+        self.assertIsNone(udr._OLCU.fullmatch("12 34 g"))
+        self.assertIsNone(udr._OLCU.fullmatch("1 00 000 mg"))
+
+    def test_olcu_ayraclari(self):
+        self.row["iddia"] = "Kütle 1,2505 kg"
+        for deger, hata in [
+            ("1.250,5 kg", True), ("1,250.5 kg", True), ("1.250,6 g", True),
+            ("1.250,5 g", False), ("1,250.5 g", False), ("1250,5 g", False),
+        ]:
+            with self.subTest(deger=deger):
+                (self.d/"sonuc.json").unlink(missing_ok=True)
+                udr.replace_text(self.d/"rapor.md", f"Kütle {deger}. [K1] {self.row['url']}")
+                if hata:
+                    with self.assertRaisesRegex(ValueError, "ölçü"):
+                        self.close()
+                    self.assertFalse((self.d/"sonuc.json").exists())
+                else:
+                    self.close()
+        self.assertEqual(udr.okuma_farki("1,000,000.01 mg", "1 kg"), "ölçü")
+        self.assertIsNone(udr.okuma_farki("1.000.000,00 mg", "1 kg"))
+        self.assertEqual(udr.okuma_farki("A 1.250,5 g, B 3 m", "B 3 m, A 1,250.6 g"), "ölçü")
+        for bozuk in ("12.34,5 g", "12,34.5 g", "1.000.00,1 g"):
+            self.assertIsNone(udr._OLCU.search(bozuk))
+
+    def test_tek_olcu_harf(self):
+        self.row["iddia"] = "İç çap 2 cm"
+        for ifade, hata in [
+            ("İÇ ÇAP 3 cm", True), ("iç çap 2 mm", True), ("İÇ ÇAP 2 kg", True),
+            ("İÇ ÇAP 20 mm", False), ("iç çap 2 cm", False),
+        ]:
+            with self.subTest(ifade=ifade):
+                (self.d/"sonuc.json").unlink(missing_ok=True)
+                udr.replace_text(self.d/"rapor.md", f"{ifade}. [K1] {self.row['url']}")
+                if hata:
+                    with self.assertRaisesRegex(ValueError, "ölçü"):
+                        self.close()
+                    self.assertFalse((self.d/"sonuc.json").exists())
+                else:
+                    self.close()
+        self.assertEqual(udr.okuma_farki("Dış çap 3 cm", "DIŞ ÇAP 3 mm"), "ölçü")
+        self.assertIsNone(udr.okuma_farki("İç çap 2 cm", "DIŞ ÇAP 3 cm"))
+        self.assertIsNone(udr.okuma_farki("Kütle 2 mg", "KÜTLE 3 Mg"))
+        self.assertIsNone(udr.okuma_farki("A 2 g", "a 3 g"))
+
+    def test_turkce_olcu_adlari(self):
+        self.row["iddia"] = "İç çap 2 cm, Dış çap 3 cm"
+        for ifade, hata in [
+            ("İÇ ÇAP 3 cm, DIŞ ÇAP 2 cm", True),
+            ("İÇ ÇAP 2 mm VE DIŞ ÇAP 3 cm", True),
+            ("İç çap 2 cm, dış çap 3 kg", True),
+            ("DIŞ ÇAP 30 mm, İÇ ÇAP 20 mm", False),
+            ("İÇ ÇAP 2 cm VE DIŞ ÇAP 3 cm", False),
+        ]:
+            with self.subTest(ifade=ifade):
+                (self.d/"sonuc.json").unlink(missing_ok=True)
+                udr.replace_text(self.d/"rapor.md", f"{ifade}. [K1] {self.row['url']}")
+                if hata:
+                    with self.assertRaisesRegex(ValueError, "ölçü"):
+                        self.close()
+                    self.assertFalse((self.d/"sonuc.json").exists())
+                else:
+                    self.close()
+        self.assertEqual(udr.okuma_farki("A 2 g, a 3 g", "A 3 g, a 2 g"), "ölçü")
+        self.assertIsNone(udr.okuma_farki("Ad 2 g, AD 3 g", "ad 2 g, Ad 4 g"))
+        self.assertIsNone(udr.okuma_farki("İç 2 g, Dış 3 g", "İÇ 3 G, DIŞ 2 g"))
+        self.assertIsNone(udr.okuma_farki("I 2 g, B 3 g", "i 3 g, B 2 g"))
+
+    def test_cok_sozcuklu_olculer(self):
+        iddia = self.row["iddia"] = "Net ağırlık 2 kg, Brüt ağırlık 3 kg"
+        for ifade, hata in [
+            ("Net ağırlık 3 kg, Brüt ağırlık 2 kg", True),
+            ("Net ağırlık 2 g, Brüt ağırlık 3 kg", True),
+            ("Net ağırlık 2 kg, Brüt ağırlık 3 km", True),
+            ("Net ağırlık 2000 g, Brüt ağırlık 3000 g", False),
+            ("Brüt ağırlık 3 kg, Net ağırlık 2 kg", False),
+            ("Brüt ağırlık: 3 kg ve Net   ağırlık: 2,0 kg", False),
+        ]:
+            with self.subTest(ifade=ifade):
+                (self.d/"sonuc.json").unlink(missing_ok=True)
+                udr.replace_text(self.d/"rapor.md", f"{ifade}. [K1] {self.row['url']}")
+                if hata:
+                    with self.assertRaisesRegex(ValueError, "ölçü"):
+                        self.close()
+                    self.assertFalse((self.d/"sonuc.json").exists())
+                else:
+                    self.close()
+        self.assertIsNone(udr.okuma_farki(iddia, "Net ağırlık 3 kg, Net ağırlık 2 kg"))
+        self.assertIsNone(udr.okuma_farki("2 kg, B 3 kg", "3 kg, B 2 kg"))
+        self.assertIsNone(udr.okuma_farki("AB 2 kg, C 3 kg", "A B 3 kg, C 2 kg"))
+
+    def test_etiketli_olculer(self):
+        self.row["iddia"] = "A 2 kg, B 3 kg"
+        hatali = ("A 3 kg, B 2 kg", "A 2 g, B 3 kg", "A 2 kg, B 3 km", "B 2 kg, A 3 kg")
+        uygun = ("A 2000 g, B 3000 g", "B 3 kg, A 2 kg", "B 3,0 kg ve A 2000 g")
+        for ifade in hatali + uygun:
+            with self.subTest(ifade=ifade):
+                (self.d/"sonuc.json").unlink(missing_ok=True)
+                udr.replace_text(self.d/"rapor.md", f"{ifade}. [K1] {self.row['url']}")
+                if ifade in hatali:
+                    with self.assertRaisesRegex(ValueError, "ölçü"):
+                        self.close()
+                    self.assertFalse((self.d/"sonuc.json").exists())
+                else:
+                    self.close()
+        self.assertEqual(udr.okuma_farki("En 2,5 m; Boy 3 m", "Boy 3 m; En 25 cm"), "ölçü")
+        self.assertIsNone(udr.okuma_farki("A 2 g, A 3 g", "A 3 g, A 2 g"))
+        self.assertIsNone(udr.okuma_farki("A 2 g, B 3 g", "A 3 g, C 2 g"))
+
+    def test_rapor_olcu(self):
+        self.row["iddia"] = "Kütle 2 kg"
+        for deger in ("2 g", "200 mg", "2 km", "2 kg", "2000 g", "2000000 mg"):
+            with self.subTest(deger=deger):
+                (self.d/"sonuc.json").unlink(missing_ok=True)
+                udr.replace_text(self.d/"rapor.md", f"Kütle {deger}. [K1] {self.row['url']}")
+                if deger in ("2 g", "200 mg", "2 km"):
+                    with self.assertRaisesRegex(ValueError, "ölçü"):
+                        self.close()
+                    self.assertFalse((self.d/"sonuc.json").exists())
+                else:
+                    self.close()
+        for yon in ("karsi", "belirsiz"):
+            (self.d/"sonuc.json").unlink(missing_ok=True)
+            self.row["yon"] = yon
+            udr.replace_text(self.d/"rapor.md", f"[K1] Kütle 2 g. {self.row['url']}")
+            self.close()
+
+
+    def test_baglanti_metninde_oran(self):
+        self.row["iddia"] = "Pay %2"
+        u = self.row["url"]
+        hatali = [f"[Pay yüzde 20]({u}) [K1]", f"[K1] [Pay %20]({u})",
+                  f'[Pay %20]({u} "veri") [K1]', f"[Pay %20][a] [K1]\n\n[a]: {u}",
+                  f"[Pay %20](<{u}>) [K1]"]
+        uygun = [f"[Pay yüzde 2]({u}) [K1]", f'[K1] [Pay %2]({u} "Pay %20")',
+                 f"Pay %2 [K1]({u})", f"[Pay %2][a] [K1]\n\n[a]: {u}"]
+        for msg in hatali + uygun:
+            with self.subTest(msg=msg):
+                (self.d/"sonuc.json").unlink(missing_ok=True)
+                udr.replace_text(self.d/"rapor.md", msg)
+                if msg in hatali:
+                    with self.assertRaisesRegex(ValueError, "yüzde"):
+                        self.close()
+                    self.assertFalse((self.d/"sonuc.json").exists())
+                else:
+                    self.close()
+        for yon in ("karsi", "belirsiz"):
+            (self.d/"sonuc.json").unlink(missing_ok=True)
+            self.row["yon"] = yon
+            udr.replace_text(self.d/"rapor.md", hatali[0])
+            self.close()
+
+    def test_html_href_oran(self):
+        self.row.update(iddia="Pay %2", url="https://example.org/a%20b")
+        u = self.row["url"]
+        for msg, error in [
+            (f'[K1] <a href="{u}">Pay %2</a>', None),
+            (f'<A title="Pay %20 >" HREF="{u}">Pay %2</A> [K1]', None),
+            (f"<a href='{u}'>[K1]</a> Pay %2", None),
+            (f'[K1] <a href="{u}">Pay %20</a>', "yüzde"),
+            (f'[K1] <a href="{u}" title="%2">Pay %20</a> {u}', "yüzde"),
+            (f'[K1] <a hidden href="{u}">Pay %2</a>', "paragraf"),
+            (f'[K1] <a href="{u}x">Pay %2</a>', "paragraf"),
+            (f'[K1] <a href="{u}"></a>', "paragraf"),
+            (f'[K1] <a href="{u}" href="{u}x">Pay %2</a>', "paragraf"),
+            (f'<a title="[K1]" href="{u}">Pay %2</a>', "paragraf"),
+        ]:
+            with self.subTest(msg=msg):
+                (self.d/"sonuc.json").unlink(missing_ok=True)
+                udr.replace_text(self.d/"rapor.md", msg)
+                if error:
+                    with self.assertRaisesRegex(ValueError, error):
+                        self.close()
+                else:
+                    self.close()
+
     def test_html_hidden_atif(self):
         u = self.row["url"]
         a = f"[K1] {u} "
@@ -174,6 +366,30 @@ class Flow(unittest.TestCase):
                     self.assertFalse((self.d/"sonuc.json").exists())
                 else:
                     self.close()
+
+    def test_oran_olumsuzlugu(self):
+        url = self.row["url"]
+        for claim, report, reject in [
+            ("Pay %2", f"[K1] Pay %2 değil. [Kaynak]({url})", True),
+            ("Pay %2 değil", f"Pay yüzde 2. [K1] {url}", True),
+            ("Pay %2", f"[K1] Pay %2 DEĞİLDİR. {url}", True),
+            ("Pay %2 değil", f"Pay %2 değildir. [K1] {url}", False),
+            ("Pay %2", f"Gelir %2 değil. [K1] {url}", False),
+            ("Pay %2", f"Pay %2 değil mi? [K1] {url}", False),
+        ]:
+            with self.subTest(report=report):
+                self.row.update(iddia=claim, yon="destek")
+                (self.d/"sonuc.json").unlink(missing_ok=True)
+                udr.replace_text(self.d/"rapor.md", report)
+                if reject:
+                    with self.assertRaisesRegex(ValueError, "K1.*olumsuz"):
+                        self.close()
+                else:
+                    self.close()
+        self.assertEqual(udr.okuma_farki("Pay %2", "Pay yüzde 2 değildir."), "olumsuzluk")
+        self.assertIsNone(udr.okuma_farki("Pay %2", "Pay %2 değil, %3."))
+        udr._rapor_yuzdesi(["[K1] Pay %2 değil."], {"K1":"Pay %2"},
+                            [dict(id="K1", yon="karsi")])
 
     def test_rapor_yili(self):
         for iddia, ifade, hata in [

@@ -12,7 +12,7 @@
   <a href="LICENSE">MIT</a>
 </p>
 
-**UDRTYai v5.3**, Codex ve Claude ile çalışan açık kaynaklı bir araştırma ve proje inceleme aracıdır. Kaynakları karşılaştırır, çelişkileri gösterir ve doğrulayamadığı noktaları açıklar.
+**UDRTYai v6.6**, Codex ve Claude ile çalışan açık kaynaklı bir araştırma ve proje inceleme aracıdır. Kaynakları karşılaştırır, çelişkileri gösterir ve doğrulayamadığı noktaları açıklar.
 
 ## Codex veya Claude Code ile başla
 
@@ -24,6 +24,8 @@ Proje klasörünü seçtiğin uygulamada aç. İki uygulamayı birlikte çalış
 |---|---|---|
 | Codex | [AGENTS.md](AGENTS.md) | `UDR Ücretsiz planın sınırlarını araştır.` |
 | Claude Code | [CLAUDE.md](CLAUDE.md) | `/udr Ücretsiz planın sınırlarını araştır.` |
+
+Her UDR araştırmasında asistan önce erişilebilir MCP ve Skill listesini tarar, konuya göre karşılaştırır ve seçimini kısaca açıklar. Erişim sınırları geçerlidir.
 
 Her iki yol da [UDR becerisini](.claude/skills/udr/SKILL.md) kullanır. Uygulamalar hesap veya oturum bilgilerini birbirine aktarmaz.
 
