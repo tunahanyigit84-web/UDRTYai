@@ -15,7 +15,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from urllib.parse import parse_qsl, urlsplit
 
-SURUM = "6.6"
+SURUM = "6.8"
 ROOT = Path("runs")
 TYPES = ("genel", "bilim", "teknoloji", "fiyat")
 CHECKS = {
@@ -1370,6 +1370,9 @@ def _rapor_yuzdesi(paragraflar, claims, kanit):
     for para in paragraflar:
         for birim in re.split(r"\n(?=[ \t]*(?:[-+*][ \t]|\d+[.)][ \t]|\|))", para):
             metin = re.sub(r"(\[K\d+\])\([^\n)]*\)", r"\1", birim)
+            # Kimliğin hemen ardındaki kaynak etiketini ayır. HTML burada Ad <URL> biçiminde.
+            metin = re.sub(r"(\[K\d+\])[ \t]*(?:\[(?:Kaynak|Source)\]\([ \t]*<?https?://[^\n)]*\)"
+                           r"|(?:Kaynak|Source)[ \t]+<https?://[^>\s]+>)", r"\1 ", metin, flags=re.I)
             # Bağlantı etiketi görünür, hedef ve başlık oran kanıtı değildir.
             metin = re.sub(r"(!?)\[([^\[\]\n]*)\]\([ \t]*<?https?://[^\n)]*\)",
                            lambda m: " " if m[1] else m[2], metin, flags=re.I)
@@ -1391,8 +1394,14 @@ def _rapor_yuzdesi(paragraflar, claims, kanit):
             for key, alan in zip(ids, alanlar):
                 if key not in beklenen:
                     continue
-                if _OLCU.search(claims[key]) and okuma_farki(claims[key], alan) == "ölçü":
-                    raise ValueError(f"{key} için raporda ölçü farkı var, birimi doğrula")
+                if _OLCU.search(claims[key]):
+                    # Tek atıfta kaynak etiketi veya komşu cümle ölçüyü gizlemesin.
+                    adaylar = [alan]
+                    if len(ids) == 1:
+                        for kisim in bolum:
+                            adaylar.extend(re.split(r"(?<=\.)\s+", kisim))
+                    if any(okuma_farki(claims[key], s) == "ölçü" for s in adaylar if s.strip()):
+                        raise ValueError(f"{key} için raporda ölçü farkı var, birimi doğrula")
                 if "puan" in claims[key].lower() or "puan" in alan.lower():
                     kaynak, rapor = _oran_birimi(claims[key]), _oran_birimi(alan)
                     if kaynak and rapor and kaynak[0] == rapor[0] and kaynak[1] != rapor[1]:

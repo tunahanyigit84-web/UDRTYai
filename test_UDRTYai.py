@@ -6,6 +6,48 @@ import UDRTYai as udr
 
 
 class Flow(unittest.TestCase):
+    def test_iki_kaynak_etiketi(self):
+        for bag in ("[Kaynak]({})", '<a href="{}">Kaynak</a>'):
+            for a, b, x, y, hata in [
+                ("A payı %5", "B payı %7", "A payı %5", "B payı %70", "yüzde"),
+                ("A payı %5", "B payı %7", "A payı %7", "B payı %5", "yüzde"),
+                ("A 2 kg", "B 3 kg", "A 2000 g", "B 3 g", "ölçü"),
+                ("A payı %5", "B payı %7", "A payı %5", "B payı %7", None),
+                ("A 2 kg", "B 3 kg", "A 2000 g", "B 3000 g", None),
+            ]:
+                with self.subTest(bag=bag, x=x, y=y):
+                    sonuc = self.d/"sonuc.json"
+                    sonuc.unlink(missing_ok=True)
+                    self.row.update(iddia=a)
+                    diger = dict(self.row, id="K2", iddia=b, url="https://example.net")
+                    self.data["kanit"] = [self.row, diger]
+                    udr.replace_text(self.d/"rapor.md",
+                        f"{x} [K1] {bag.format(self.row['url'])} {y} [K2] {bag.format(diger['url'])}")
+                    if hata:
+                        with self.assertRaisesRegex(ValueError, hata):
+                            self.close()
+                        self.assertFalse(sonuc.exists())
+                    else:
+                        self.close()
+
+    def test_atifli_olcu(self):
+        self.row["iddia"] = "Ağırlık 2 kg"
+        for kalip in ("Ağırlık {} g [K1] {url}", "Ağırlık {} g [K1] [Kaynak]({url})",
+                      "[K1] Ağırlık {} g. [Kaynak]({url})",
+                      'Ağırlık {} g [K1] <a href="{url}">Kaynak</a>',
+                      "Ürün küçük. Ağırlık {} g [K1] {url}"):
+            for deger in (2, 2000):
+                with self.subTest(kalip=kalip, deger=deger):
+                    sonuc = self.d/"sonuc.json"
+                    sonuc.unlink(missing_ok=True)
+                    udr.replace_text(self.d/"rapor.md", kalip.format(deger, url=self.row["url"]))
+                    if deger == 2:
+                        with self.assertRaisesRegex(ValueError, "ölçü"):
+                            self.close()
+                        self.assertFalse(sonuc.exists())
+                    else:
+                        self.close()
+
     def test_bosluklu_olculer(self):
         self.row["iddia"] = "Kütle 1,2505 kg"
         for deger, hata in [
